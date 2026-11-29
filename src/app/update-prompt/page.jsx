@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Form from "@/components/Form"
+import { useToast } from "@/components/ToastProvider"
 
 const UpdatePrompt = () => {
     const [submitting, setSubmitting] = useState(false);
-    const [post, setPost] = useState({ prompt: "", tag: "" });
+    const [post, setPost] = useState({ prompt: "", tag: "", visibility: "public" });
     const [error, setError] = useState("");
 
     const router = useRouter();
+    const { toast } = useToast();
     const searchParams = useSearchParams();
     const promptId = searchParams.get("id");
 
@@ -20,6 +22,7 @@ const UpdatePrompt = () => {
             setPost({
                 prompt: data.prompt,
                 tag: data.tag,
+                visibility: data.visibility ?? "public",
             });
         }
         if (promptId) getPromptDetails();
@@ -35,9 +38,15 @@ const UpdatePrompt = () => {
                 body: JSON.stringify({
                     prompt: post.prompt,
                     tag: post.tag,
+                    visibility: post.visibility,
                 }),
             })
             if (res.ok) {
+                toast({
+                    title: "Changes saved",
+                    description: post.visibility === "private" ? "The prompt is private." : undefined,
+                    action: { label: "View profile", onClick: () => router.push("/profile") },
+                });
                 router.push("/");
             } else if (res.status === 401) {
                 setError("Please sign in first.");

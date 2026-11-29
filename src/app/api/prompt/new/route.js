@@ -1,13 +1,14 @@
 import { connectToDB } from "@/utils/db"
 import { auth } from "@/utils/auth";
 import Prompt from "@/models/prompt.model";
+import { normalizeVisibility } from "@/utils/visibility";
 
 export const POST = async (req) => {
     const session = await auth();
     if (!session?.user?.id) return new Response("Unauthorized", { status: 401 });
 
     try {
-        const { prompt, tag } = await req.json();
+        const { prompt, tag, visibility } = await req.json();
 
         await connectToDB();
 
@@ -15,7 +16,8 @@ export const POST = async (req) => {
         const promptCreated = await Prompt.create({
             creator: session.user.id,
             prompt,
-            tag
+            tag,
+            visibility: normalizeVisibility(visibility),
         })
 
         return new Response(JSON.stringify(promptCreated), {

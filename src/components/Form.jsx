@@ -1,8 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import Link from "next/link"
 import { AnimatePresence, motion } from "motion/react"
+import TagInput from "@/components/TagInput"
+import PromptHelper from "@/components/PromptHelper"
+import VisibilityToggle from "@/components/VisibilityToggle"
+import { parseTagKeys } from "@/utils/tags"
 
 const fieldVariants = {
     hidden: { opacity: 0, y: 12 },
@@ -22,16 +26,19 @@ const Form = ({ type, post, setPost, submitting, handleSubmit, error }) => {
     const [validationError, setValidationError] = useState("");
     const message = validationError || error;
 
-    const updateField = (field) => (e) => {
-        setPost({ ...post, [field]: e.target.value });
+    const tagInputId = useId();
+
+    const setField = (field, value) => {
+        setPost((prev) => ({ ...prev, [field]: value }));
         if (validationError) setValidationError("");
     };
+    const updateField = (field) => (e) => setField(field, e.target.value);
 
     const onSubmit = (e) => {
         // `required` lets whitespace-only values through, so check trimmed values too
-        if (!post.prompt.trim() || !post.tag.trim()) {
+        if (!post.prompt.trim() || !parseTagKeys(post.tag).length) {
             e.preventDefault();
-            setValidationError("Please fill in both the prompt and a tag.");
+            setValidationError("Please write a prompt and add at least one tag.");
             return;
         }
         handleSubmit(e);
@@ -49,10 +56,12 @@ const Form = ({ type, post, setPost, submitting, handleSubmit, error }) => {
                 {type} and share amazing prompts with the world, and also let others discover and apply your creative prompts for their projects.
             </p>
 
+            {/* form on the left, helper panel on the right (below on small screens) */}
+            <div className="mt-10 grid w-full items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:gap-12">
             <motion.form
                 onSubmit={onSubmit}
                 noValidate
-                className="mt-10 w-full max-w-2xl flex flex-col gap-7 glassmorphism"
+                className="w-full flex flex-col gap-7 glassmorphism"
                 variants={formVariants}
                 initial="hidden"
                 animate="show"
@@ -75,21 +84,25 @@ const Form = ({ type, post, setPost, submitting, handleSubmit, error }) => {
                     />
                 </motion.label>
 
-                <motion.label variants={fieldVariants} className="group block">
-                    <span className="font-semibold text-base text-gray-700 transition-colors duration-200 group-focus-within:text-orange-600">
+                <motion.div variants={fieldVariants} className="group block">
+                    <label htmlFor={tagInputId} className="font-semibold text-base text-gray-700 transition-colors duration-200 group-focus-within:text-orange-600">
                         Tag {` `} <span className="font-normal text-gray-500">(#product, #webdevelopment, #idea)</span>
-                    </span>
-                    <input
-                        name="tag"
-                        type="text"
+                    </label>
+                    <TagInput
+                        id={tagInputId}
                         value={post.tag}
-                        onChange={updateField("tag")}
+                        onChange={(tag) => setField("tag", tag)}
                         placeholder="#tag"
-                        required
-                        aria-invalid={!!validationError && !post.tag.trim()}
-                        className="form_input"
+                        invalid={!!validationError && !parseTagKeys(post.tag).length}
                     />
-                </motion.label>
+                </motion.div>
+
+                <motion.div variants={fieldVariants}>
+                    <VisibilityToggle
+                        value={post.visibility}
+                        onChange={(visibility) => setField("visibility", visibility)}
+                    />
+                </motion.div>
 
                 <AnimatePresence>
                     {message && (
@@ -123,6 +136,13 @@ const Form = ({ type, post, setPost, submitting, handleSubmit, error }) => {
                     </motion.button>
                 </motion.div>
             </motion.form>
+
+            <PromptHelper
+                post={post}
+                onPromptChange={(prompt) => setField("prompt", prompt)}
+                onTagChange={(tag) => setField("tag", tag)}
+            />
+            </div>
         </section>
     )
 }

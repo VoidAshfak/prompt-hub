@@ -18,12 +18,14 @@ const subscribe = (onChange) => {
 const getColumnCount = () =>
     BREAKPOINTS.find(([query]) => window.matchMedia(query).matches)?.[1] ?? 1;
 
+// Current column count (1 on the server, so hydration always matches).
+export const useColumnCount = () => useSyncExternalStore(subscribe, getColumnCount, () => 1);
+
 // Masonry layout that keeps reading order left-to-right:
 // item i goes to column i % columns, so appending a page only adds to the
 // bottom of each column instead of reshuffling everything (as CSS columns do).
 const MasonryGrid = ({ children }) => {
-    // server snapshot = 1 column, so hydration always matches
-    const columnCount = useSyncExternalStore(subscribe, getColumnCount, () => 1);
+    const columnCount = useColumnCount();
 
     const columns = Array.from({ length: columnCount }, () => []);
     Children.toArray(children).forEach((child, i) => columns[i % columnCount].push(child));

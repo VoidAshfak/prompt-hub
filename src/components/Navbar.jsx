@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signIn, signOut, useSession, getProviders } from "next-auth/react";
 import { AnimatePresence, motion } from "motion/react";
+import { BookmarkIcon } from "@/components/SaveButton";
 
 const PLACEHOLDER_AVATAR = "/assets/images/placeholder.jpeg";
 
@@ -69,7 +70,7 @@ const Nav = () => {
     const avatarSkeleton = <div className='h-[37px] w-[37px] rounded-full bg-gray-200 animate-pulse' />;
 
     return (
-        <nav className='flex-between w-full mb-16 pt-3'>
+        <nav className='flex-between w-full mb-16 pt-6 sm:pt-8'>
             <Link href='/' className='flex gap-2 flex-center'>
                 <Image
                     src='/assets/images/logo.png'
@@ -89,6 +90,15 @@ const Nav = () => {
                     <div className='flex items-center gap-3 md:gap-5'>
                         <Link href='/create-prompt' className='black_btn'>
                             Create Prompt
+                        </Link>
+
+                        <Link
+                            href='/saved'
+                            aria-label='Saved prompts'
+                            title='Saved prompts'
+                            className={`flex h-[34px] w-[34px] items-center justify-center rounded-full border transition-colors ${pathname === "/saved" ? "border-orange-300 bg-orange-50 text-orange-500" : "border-gray-300 text-gray-600 hover:border-orange-300 hover:text-orange-500"}`}
+                        >
+                            <BookmarkIcon filled={pathname === "/saved"} className='h-4 w-4' />
                         </Link>
 
                         <button type='button' onClick={handleSignOut} className='outline_btn cursor-pointer'>
@@ -158,6 +168,14 @@ const Nav = () => {
                                     onClick={() => setToggleDropdown(false)}
                                 >
                                     Create Prompt
+                                </Link>
+                                <Link
+                                    href='/saved'
+                                    role='menuitem'
+                                    className='dropdown_link'
+                                    onClick={() => setToggleDropdown(false)}
+                                >
+                                    Saved
                                 </Link>
                                 <button
                                     type='button'

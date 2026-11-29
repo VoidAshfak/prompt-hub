@@ -4,11 +4,13 @@ import { useEffect, useState } from "react"
 import Profile from "@/components/Profile"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
+import { useToast } from "@/components/ToastProvider"
 
 
 const ProfileDashboard = () => {
 
     const router = useRouter();
+    const { toast } = useToast();
     const { data: session } = useSession();
     const [allPosts, setAllPosts] = useState([]);
 
@@ -37,13 +39,24 @@ const ProfileDashboard = () => {
         if(hasConfirmed) {
             try {
                 const res = await fetch(`/api/prompt/${post._id.toString()}`, {method: "DELETE"})
-                if (!res.ok) {
-                    alert("Failed to delete prompt.")
-                    return
-                }
+                if (!res.ok) throw new Error(`HTTP ${res.status}`)
                 setAllPosts((posts) => posts.filter((p) => p._id !== post._id))
+                toast({
+                    variant: "info",
+                    icon: (
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+                            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+                        </svg>
+                    ),
+                    title: "Prompt deleted",
+                })
             } catch (error) {
                 console.error(error)
+                toast({
+                    variant: "error",
+                    title: "Couldn’t delete the prompt",
+                    description: "Please try again.",
+                })
             }
         }
     }
@@ -52,6 +65,8 @@ const ProfileDashboard = () => {
 
     return (
         <Profile
+            userId={userId}
+            isOwner
             name="My"
             desc="Welcome to your profile page"
             data={allPosts}
