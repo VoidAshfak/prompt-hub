@@ -27,6 +27,7 @@ const ProfileDashboard =  ({params}) => {
 
     return (
         <Profile
+            userId={profileId}
             name={username ? `${username}'s` : "User's"}
             desc={username ? `Welcome to ${username}'s profile page` : "Welcome to this profile page"}
             data={allPosts}

@@ -2,6 +2,7 @@ import { isValidObjectId, Types } from "mongoose";
 import Prompt from "@/models/prompt.model";
 import { connectToDB } from "@/utils/db";
 import { buildSearchStage, buildFallbackFilter, normalizeQuery } from "@/utils/search";
+import { PUBLIC_FILTER } from "@/utils/visibility";
 
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 50;
@@ -22,7 +23,8 @@ const withCreator = [
 
 // GET /api/prompt?q=<search>&cursor=<from previous page>&limit=<n>
 // -> { items: Prompt[], nextCursor: string | null }
-// Without q: newest first. With q: most relevant first (Atlas Search).
+// Without q: most starred first, newest first among equals. With q: most relevant first
+// (Atlas Search), boosted by stars. Public prompts only.
 // Pass nextCursor back as `cursor` for the next page; it is opaque to the client.
 export const GET = async (req) => {
     const { searchParams } = new URL(req.url);
@@ -35,7 +37,7 @@ export const GET = async (req) => {
 
         const page = q
             ? await searchPrompts(q, cursor, limit)
-            : await latestPrompts(cursor, limit);
+            : await topPrompts(cursor, limit);
 
         if (!page) return new Response("Invalid cursor", { status: 400 });
         return Response.json(page, { status: 200 });
@@ -62,7 +64,30 @@ const pageByIdDesc = async (filter, cursor, limit) => {
     return { items, nextCursor: hasMore ? String(items.at(-1)._id) : null };
 };
 
-const latestPrompts = (cursor, limit) => pageByIdDesc({}, cursor, limit);
+// Keyset pagination on (starCount desc, _id desc) via the { starCount: -1, _id: -1 } index.
+// Cursor: "<starCount>_<_id>" of the last item.
+const topPrompts = async (cursor, limit) => {
+    let after = {};
+    if (cursor) {
+        const [count, id] = cursor.split("_");
+        const stars = Number(count);
+        if (!Number.isInteger(stars) || stars < 0 || !isValidObjectId(id)) return null;
+        const lastId = new Types.ObjectId(id);
+        after = { $or: [{ starCount: { $lt: stars } }, { starCount: stars, _id: { $lt: lastId } }] };
+    }
+
+    const docs = await Prompt.aggregate([
+        { $match: { $and: [PUBLIC_FILTER, after] } },
+        { $sort: { starCount: -1, _id: -1 } },
+        { $limit: limit + 1 }, // one extra to know whether another page exists
+        ...withCreator,
+    ]);
+
+    const hasMore = docs.length > limit;
+    const items = hasMore ? docs.slice(0, limit) : docs;
+    const last = items.at(-1);
+    return { items, nextCursor: hasMore ? `${last.starCount ?? 0}_${last._id}` : null };
+};
 
 const searchPrompts = async (q, cursor, limit) => {
     try {
@@ -80,6 +105,9 @@ const searchPrompts = async (q, cursor, limit) => {
 const atlasSearch = async (q, cursor, limit) => {
     const docs = await Prompt.aggregate([
         buildSearchStage(q, cursor),
+        // $search already excludes private prompts once the index has the `visibility`
+        // field (npm run search:setup); this keeps them out before that too
+        { $match: PUBLIC_FILTER },
         { $limit: limit + 1 },
         { $addFields: { searchToken: { $meta: "searchSequenceToken" } } },
         ...withCreator,

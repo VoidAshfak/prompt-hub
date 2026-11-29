@@ -114,7 +114,8 @@
 }
 
 .copy_btn {
-  @apply w-7 h-7 rounded-full bg-white/10 shadow-[inset_10px_-50px_94px_0_rgb(199,199,199,0.2)] backdrop-blur flex justify-center items-center cursor-pointer;
+  /* no backdrop-blur: dozens of these on the feed made every scroll frame re-blur the page */
+  @apply w-7 h-7 rounded-full bg-white/10 shadow-[inset_10px_-50px_94px_0_rgb(199,199,199,0.2)] flex justify-center items-center cursor-pointer;
 }
 
 .glassmorphism {
@@ -156,7 +157,10 @@
 
 /* PromptCard Component */
 .prompt_card {
-  @apply w-full rounded-xl border border-gray-200 bg-white/40 bg-clip-padding p-6 pb-4 shadow-sm backdrop-blur-lg backdrop-filter transition-[box-shadow,border-color] duration-200 hover:border-gray-300 hover:shadow-lg;
+  /* hover lift uses the CSS `translate` property (not `transform`), so it never fights Motion.
+     No backdrop-blur: on a list of cards it re-blurs the page behind each card on every
+     scroll frame (~43 fps instead of 60). A more opaque white looks the same here. */
+  @apply w-full rounded-xl border border-gray-200 bg-white/70 bg-clip-padding p-6 pb-4 shadow-sm transition-[translate,box-shadow,border-color] duration-200 ease-out group-hover:-translate-y-1 group-hover:border-gray-300 group-hover:shadow-lg motion-reduce:transition-none motion-reduce:group-hover:translate-y-0;
 }
 
 .flex-center {
@@ -173,4 +177,31 @@
 
 .flex-between {
   @apply flex justify-between items-center;
+}
+
+/* Toast: progress bar showing the time left (duration set inline by ToastProvider) */
+.toast_progress {
+  animation-name: toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes toast-progress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* Feed: next page's cards peeking out under the grid (PromptCard `peek`) */
+.peek_card {
+  max-height: 10rem;
+  overflow: hidden;
+  filter: blur(3px) saturate(0.8);
+  pointer-events: none;
+  user-select: none;
+  mask-image: linear-gradient(to bottom, #000 15%, transparent 95%);
+}
+
+/* when "Load more" reveals a peeking card, it sharpens instead of popping in */
+.peek_reveal {
+  transition: filter 0.5s ease-out;
 }
