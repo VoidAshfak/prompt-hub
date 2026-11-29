@@ -12,29 +12,38 @@ const ProfileDashboard = () => {
     const { data: session } = useSession();
     const [allPosts, setAllPosts] = useState([]);
 
+    const userId = session?.user?.id;
+
     useEffect(() => {
         const fetchPosts = async () => {
-            const response = await fetch(`/api/users/${session?.user.id}/posts`);
-            console.log(response);
-            const data = await response.json();
-            setAllPosts(data);
+            try {
+                const response = await fetch(`/api/users/${userId}/posts`);
+                if (!response.ok) return;
+                const data = await response.json();
+                setAllPosts(data);
+            } catch (error) {
+                console.error(error);
+            }
         };
-        if (session?.user.id) fetchPosts();
-    }, []);
+        if (userId) fetchPosts();
+    }, [userId]);
 
     const handleEdit = (post) => {
         router.push(`/update-prompt?id=${post._id}`);
-        
+
     }
-    const handleDelete = (post) => { 
+    const handleDelete = async (post) => {
         const hasConfirmed = confirm("Are you sure you want to delete this prompt?")
-        if(hasConfirmed) { 
-            try { 
-                fetch(`/api/prompt/${post._id.toString()}`, {method: "DELETE"})
-                const filteredPosts = allPosts.filter((p) => p._id !== post._id)
-                setAllPosts(filteredPosts)
-            } catch (error) { 
-                console.log(error)
+        if(hasConfirmed) {
+            try {
+                const res = await fetch(`/api/prompt/${post._id.toString()}`, {method: "DELETE"})
+                if (!res.ok) {
+                    alert("Failed to delete prompt.")
+                    return
+                }
+                setAllPosts((posts) => posts.filter((p) => p._id !== post._id))
+            } catch (error) {
+                console.error(error)
             }
         }
     }

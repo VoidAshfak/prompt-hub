@@ -11,7 +11,7 @@ export const GET = async (req, res) => {
             status: 200
         })
     } catch (error) {
-        console.log(error);
+        console.error(error);
         return new Response("Failed to fetch prompts", {status: 500})
     }
 }

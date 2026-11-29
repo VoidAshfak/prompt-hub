@@ -11,18 +11,24 @@ const ProfileDashboard =  ({params}) => {
 
     useEffect(() => {
         const fetchPosts = async () => {
-            const response = await fetch(`/api/users/${profileId}/posts`);
-            console.log(response);
-            const data = await response.json();
-            setAllPosts(data);
+            try {
+                const response = await fetch(`/api/users/${profileId}/posts`);
+                if (!response.ok) return;
+                const data = await response.json();
+                setAllPosts(data);
+            } catch (error) {
+                console.error(error);
+            }
         };
         fetchPosts();
-    }, []);
+    }, [profileId]);
+
+    const username = allPosts[0]?.creator?.username;
 
     return (
         <Profile
-            name={`${allPosts[0]?.creator.username}'s` || "User's"}
-            desc="Welcome to your profile page"
+            name={username ? `${username}'s` : "User's"}
+            desc={username ? `Welcome to ${username}'s profile page` : "Welcome to this profile page"}
             data={allPosts}
         />
     )

@@ -1,5 +1,6 @@
 import Prompt from "@/models/prompt.model";
 import { connectToDB } from "@/utils/db";
+import { auth } from "@/utils/auth";
 
 export const GET = async (req, { params }) => {
     const { id } = await params
@@ -14,20 +15,29 @@ export const GET = async (req, { params }) => {
             status: 200
         })
     } catch (error) {
-        console.log(error);
+        console.error(error);
         return new Response("Failed to fetch prompt", { status: 500 })
     }
 }
 
 export const PATCH = async (req, { params }) => {
     const { id } = await params
-    const { prompt, tag } = await req.json();
+
+    const session = await auth();
+    if (!session?.user?.id) return new Response("Unauthorized", { status: 401 });
+
     try {
+        const { prompt, tag } = await req.json();
+
         await connectToDB();
 
         const existingPrompt = await Prompt.findById(id);
 
         if (!existingPrompt) return new Response("Prompt not found", { status: 404 })
+
+        if (existingPrompt.creator?.toString() !== session.user.id) {
+            return new Response("Forbidden", { status: 403 })
+        }
 
         existingPrompt.prompt = prompt;
         existingPrompt.tag = tag;
@@ -38,23 +48,35 @@ export const PATCH = async (req, { params }) => {
             status: 200
         })
     } catch (error) {
-        console.log(error);
+        console.error(error);
         return new Response("Failed to update prompt", { status: 500 })
     }
 }
 
 export const DELETE = async (req, { params }) => {
     const { id } = await params
+
+    const session = await auth();
+    if (!session?.user?.id) return new Response("Unauthorized", { status: 401 });
+
     try {
         await connectToDB();
 
-        await Prompt.findByIdAndDelete(id);
+        const existingPrompt = await Prompt.findById(id);
+
+        if (!existingPrompt) return new Response("Prompt not found", { status: 404 })
+
+        if (existingPrompt.creator?.toString() !== session.user.id) {
+            return new Response("Forbidden", { status: 403 })
+        }
+
+        await existingPrompt.deleteOne();
 
         return new Response("Prompt deleted successfully", {
             status: 200
         })
     } catch (error) {
-        console.log(error);
+        console.error(error);
         return new Response("Failed to delete prompt", { status: 500 })
     }
 }

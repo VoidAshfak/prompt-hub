@@ -28,7 +28,7 @@ const UpdatePrompt = () => {
         e.preventDefault();
         setSubmitting(true);
         try {
-            const res = await fetch(`api/prompt/${promptId}`, {
+            const res = await fetch(`/api/prompt/${promptId}`, {
                 method: "PATCH",
                 body: JSON.stringify({
                     prompt: post.prompt,
@@ -39,7 +39,7 @@ const UpdatePrompt = () => {
                 router.push("/");
             }
         } catch (error) {
-            console.log(error);
+            console.error(error);
         } finally {
             setSubmitting(false);
         }

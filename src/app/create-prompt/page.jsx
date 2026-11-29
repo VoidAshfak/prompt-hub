@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import Form from "@/components/Form"
 
@@ -11,8 +10,6 @@ const CreatePrompt = () => {
 
     const router = useRouter();
 
-    const { data: session } = useSession();
-
     const createPrompt = async (e) => {
         e.preventDefault();
         setSubmitting(true);
@@ -21,7 +18,6 @@ const CreatePrompt = () => {
                 method: "POST",
                 body: JSON.stringify({
                     prompt: post.prompt,
-                    userId: session?.user.id,
                     tag: post.tag,
                 }),
             })
@@ -29,7 +25,7 @@ const CreatePrompt = () => {
                 router.push("/");
             }
         } catch (error) {
-            console.log(error);
+            console.error(error);
         } finally {
             setSubmitting(false);
         }

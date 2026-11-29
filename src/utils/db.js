@@ -6,7 +6,6 @@ let isConnected = false;
 export const connectToDB = async () => {    
 
     if(isConnected) {
-        console.log('MongoDB is already connected');
         return;
     } 
 
@@ -17,6 +16,6 @@ export const connectToDB = async () => {
         console.log('MongoDB connected', db.connection.name);    
         isConnected = true;
     } catch (error) {
-        console.log('Error connecting to MongoDB', error);
+        console.error('Error connecting to MongoDB', error);
     }
 }
