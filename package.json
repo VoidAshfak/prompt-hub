@@ -2,28 +2,28 @@
   "name": "prompt-hub",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "dev": "next dev --turbopack",
+    "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "search:setup": "node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/setup-search.mjs"
   },
   "dependencies": {
-    "bcrypt": "^5.1.1",
-    "mongodb": "^6.15.0",
-    "mongoose": "^8.13.2",
+    "mongoose": "^9.13.1",
     "motion": "^14.14.0",
-    "next": "15.2.4",
-    "next-auth": "^4.24.11",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "next": "^16.4.6",
+    "next-auth": "^4.24.15",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3",
-    "@tailwindcss/postcss": "^4",
-    "eslint": "^9",
-    "eslint-config-next": "15.2.4",
-    "tailwindcss": "^4"
+    "@tailwindcss/postcss": "^4.3.5",
+    "eslint": "^10.16.0",
+    "eslint-config-next": "^16.4.6",
+    "tailwindcss": "^4.3.5"
   }
 }

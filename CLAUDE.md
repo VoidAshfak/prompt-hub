@@ -8,20 +8,21 @@ Prompt Hub: a platform for discovering, creating and sharing AI prompts. Users s
 
 ## Stack
 
-- Next.js 15 (App Router, Turbopack in dev), React 19, plain JavaScript (`.js`/`.jsx`, no TypeScript)
-- MongoDB via Mongoose 8 (database name `prompthub`)
+- Node.js 24 (`engines` + `.nvmrc`)
+- Next.js 16 (App Router, Turbopack for dev and build), React 19, plain JavaScript (`.js`/`.jsx`, no TypeScript)
+- MongoDB via Mongoose 9 (database name `prompthub`). Mongoose 9: `pre()` hooks must be `async`/return a promise; `next()` is gone.
 - NextAuth v4, Google provider only, JWT sessions (24h `maxAge`)
 - Tailwind CSS v4 via `@tailwindcss/postcss` (`@import "tailwindcss"`, no `tailwind.config.js`)
-- ESLint 9 flat config extending `next/core-web-vitals`
+- ESLint 10 flat config (`eslint.config.mjs`) spreading `eslint-config-next/core-web-vitals`. Its React Compiler rules forbid synchronous `setState` in effects: derive state instead.
 - No test framework is set up.
 
 ## Commands
 
 ```bash
-npm run dev     # next dev --turbopack
+npm run dev     # next dev (Turbopack is the default)
 npm run build   # production build
 npm run start   # serve production build
-npm run lint    # next lint
+npm run lint    # eslint . (`next lint` was removed in Next 16)
 npm run search:setup  # one-time/idempotent: backfill creatorUsername + create Atlas Search index
 ```
 
@@ -106,3 +107,4 @@ scripts/setup-search.mjs       run via `npm run search:setup`
 - `GET /api/users/[id]/posts` with a malformed id returns 500 (Mongoose CastError), not 404.
 - `layout.jsx` sets `suppressHydrationWarning` on `<html>`/`<body>` for attributes injected by browser extensions. It does not hide mismatches deeper in the tree.
 - `connectToDB()` has no in-flight promise cache; the first request after a cold start can hit Mongoose's 10s buffering timeout if Atlas is slow to connect.
+- `querySrv EBADRESP` when connecting to Atlas means Node's DNS resolver got a bad SRV reply (seen on iPhone hotspot DNS `172.20.10.1`). Network issue, not code: switch network/DNS (e.g. 1.1.1.1).

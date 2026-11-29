@@ -14,7 +14,11 @@ const Nav = () => {
     const pathname = usePathname();
 
     const [providers, setProviders] = useState(null);
-    const [toggleDropdown, setToggleDropdown] = useState(false);
+    // The dropdown remembers the path it was opened on, so navigating closes it
+    // automatically (no effect needed).
+    const [dropdownPath, setDropdownPath] = useState(null);
+    const toggleDropdown = dropdownPath === pathname;
+    const setToggleDropdown = (open) => setDropdownPath(open ? pathname : null);
     const dropdownRef = useRef(null);
 
     const avatar = session?.user?.image || PLACEHOLDER_AVATAR;
@@ -27,22 +31,17 @@ const Nav = () => {
         })();
     }, []);
 
-    // close the mobile dropdown on navigation
-    useEffect(() => {
-        setToggleDropdown(false);
-    }, [pathname]);
-
     // close the mobile dropdown on outside click or Escape
     useEffect(() => {
         if (!toggleDropdown) return;
 
         const handlePointerDown = (e) => {
             if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-                setToggleDropdown(false);
+                setDropdownPath(null);
             }
         };
         const handleKeyDown = (e) => {
-            if (e.key === "Escape") setToggleDropdown(false);
+            if (e.key === "Escape") setDropdownPath(null);
         };
 
         document.addEventListener("pointerdown", handlePointerDown);
@@ -119,7 +118,7 @@ const Nav = () => {
                     <div className='flex'>
                         <button
                             type='button'
-                            onClick={() => setToggleDropdown((open) => !open)}
+                            onClick={() => setToggleDropdown(!toggleDropdown)}
                             aria-label='Open menu'
                             aria-expanded={toggleDropdown}
                             aria-haspopup='menu'

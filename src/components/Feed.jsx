@@ -17,13 +17,14 @@ const fetchPage = async ({ query, cursor, signal }) => {
 };
 
 const Feed = () => {
-    const [posts, setPosts] = useState([]);
-    const [nextCursor, setNextCursor] = useState(null);
     const [searchText, setSearchText] = useState('');
     const [query, setQuery] = useState('');
-    const [loading, setLoading] = useState(true);
+    // results are tagged with the query they belong to; loading = they don't match the current query yet
+    const [result, setResult] = useState({ query: null, posts: [], nextCursor: null, error: '' });
     const [loadingMore, setLoadingMore] = useState(false);
-    const [error, setError] = useState('');
+
+    const { posts, nextCursor, error } = result;
+    const loading = result.query !== query;
 
     const sentinelRef = useRef(null);
     const loadMoreController = useRef(null);
@@ -38,22 +39,15 @@ const Feed = () => {
     useEffect(() => {
         const controller = new AbortController();
         loadMoreController.current?.abort();
-        setLoading(true);
-        setError('');
 
         fetchPage({ query, signal: controller.signal })
             .then(({ items, nextCursor }) => {
-                setPosts(items);
-                setNextCursor(nextCursor);
-                setLoading(false);
+                setResult({ query, posts: items, nextCursor, error: '' });
             })
             .catch((err) => {
                 if (err.name === 'AbortError') return;
                 console.error("Failed to fetch posts:", err);
-                setError('Could not load prompts. Please try again.');
-                setPosts([]);
-                setNextCursor(null);
-                setLoading(false);
+                setResult({ query, posts: [], nextCursor: null, error: 'Could not load prompts. Please try again.' });
             });
 
         return () => controller.abort();
@@ -66,8 +60,10 @@ const Feed = () => {
         setLoadingMore(true);
         try {
             const { items, nextCursor: cursor } = await fetchPage({ query, cursor: nextCursor, signal: controller.signal });
-            setPosts((prev) => [...prev, ...items]);
-            setNextCursor(cursor);
+            // ignore the page if the query changed while it was loading
+            setResult((prev) => prev.query === query
+                ? { ...prev, posts: [...prev.posts, ...items], nextCursor: cursor }
+                : prev);
         } catch (err) {
             if (err.name !== 'AbortError') console.error("Failed to load more posts:", err);
         } finally {
