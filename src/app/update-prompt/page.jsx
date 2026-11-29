@@ -7,6 +7,7 @@ import Form from "@/components/Form"
 const UpdatePrompt = () => {
     const [submitting, setSubmitting] = useState(false);
     const [post, setPost] = useState({ prompt: "", tag: "" });
+    const [error, setError] = useState("");
 
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -27,8 +28,9 @@ const UpdatePrompt = () => {
     const editPrompt = async (e) => {
         e.preventDefault();
         setSubmitting(true);
+        setError("");
         try {
-            const res = await fetch(`api/prompt/${promptId}`, {
+            const res = await fetch(`/api/prompt/${promptId}`, {
                 method: "PATCH",
                 body: JSON.stringify({
                     prompt: post.prompt,
@@ -37,9 +39,16 @@ const UpdatePrompt = () => {
             })
             if (res.ok) {
                 router.push("/");
+            } else if (res.status === 401) {
+                setError("Please sign in first.");
+            } else if (res.status === 403) {
+                setError("You can only edit your own prompts.");
+            } else {
+                setError("Failed to save changes.");
             }
         } catch (error) {
-            console.log(error);
+            console.error(error);
+            setError("Network error. Please try again.");
         } finally {
             setSubmitting(false);
         }
@@ -53,6 +62,7 @@ const UpdatePrompt = () => {
                 post={post}
                 setPost={setPost}
                 submitting={submitting}
+                error={error}
                 handleSubmit={editPrompt}
             />
         </div>

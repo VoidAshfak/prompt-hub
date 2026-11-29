@@ -1,17 +1,22 @@
+"use client"
 
+import MasonryGrid from "./MasonryGrid"
 import PromptCard from "./PromptCard"
 
 const PromptCardList = ({ data, handleTagClick }) => {
 
     return (
-        <div className="mt-16 prompt_layout">
-            {data?.map((post) => (
-                <PromptCard
-                    key={post._id}
-                    post={post}
-                    handleTagClick={handleTagClick}
-                />
-            ))}
+        <div className="mt-10">
+            <MasonryGrid>
+                {data?.map((post, index) => (
+                    <PromptCard
+                        key={post._id}
+                        index={index % 24 /* stagger restarts for each loaded page */}
+                        post={post}
+                        handleTagClick={handleTagClick}
+                    />
+                ))}
+            </MasonryGrid>
         </div>
     )
 }

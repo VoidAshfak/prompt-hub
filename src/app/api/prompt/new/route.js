@@ -1,27 +1,29 @@
 import { connectToDB } from "@/utils/db"
+import { auth } from "@/utils/auth";
 import Prompt from "@/models/prompt.model";
 
-export const POST = async (req, res) => {
-    const {prompt, userId, tag} = await req.json();
+export const POST = async (req) => {
+    const session = await auth();
+    if (!session?.user?.id) return new Response("Unauthorized", { status: 401 });
+
     try {
+        const { prompt, tag } = await req.json();
+
         await connectToDB();
-        
+
+        // creator always comes from the session, never from the request body
         const promptCreated = await Prompt.create({
-            creator: userId,
+            creator: session.user.id,
             prompt,
             tag
         })
-
-        if(promptCreated) {
-            console.log(promptCreated);
-        }
 
         return new Response(JSON.stringify(promptCreated), {
             status: 201
         })
 
     } catch (error) {
-        console.log(error);
+        console.error(error);
         return new Response("Failed to create a new prompt", {status: 500});
     }
 }

@@ -2,59 +2,102 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { signIn, signOut, useSession, getProviders } from "next-auth/react";
+import { AnimatePresence, motion } from "motion/react";
+
+const PLACEHOLDER_AVATAR = "/assets/images/placeholder.jpeg";
 
 const Nav = () => {
     const { data: session, status } = useSession();
-    // const isLoggedIn = true;
+    const pathname = usePathname();
 
     const [providers, setProviders] = useState(null);
-    const [toggleDropdown, setToggleDropdown] = useState(false);
+    // The dropdown remembers the path it was opened on, so navigating closes it
+    // automatically (no effect needed).
+    const [dropdownPath, setDropdownPath] = useState(null);
+    const toggleDropdown = dropdownPath === pathname;
+    const setToggleDropdown = (open) => setDropdownPath(open ? pathname : null);
+    const dropdownRef = useRef(null);
 
-    useEffect(() => {        
+    const avatar = session?.user?.image || PLACEHOLDER_AVATAR;
+    const handleSignOut = () => signOut({ callbackUrl: "/" });
+
+    useEffect(() => {
         (async () => {
             const res = await getProviders();
             setProviders(res);
         })();
     }, []);
 
-    
+    // close the mobile dropdown on outside click or Escape
     useEffect(() => {
-        if (status === "authenticated") {
-            console.log("User logged in:", session.user);
-        }
-    }, [status, session]);
+        if (!toggleDropdown) return;
+
+        const handlePointerDown = (e) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+                setDropdownPath(null);
+            }
+        };
+        const handleKeyDown = (e) => {
+            if (e.key === "Escape") setDropdownPath(null);
+        };
+
+        document.addEventListener("pointerdown", handlePointerDown);
+        document.addEventListener("keydown", handleKeyDown);
+        return () => {
+            document.removeEventListener("pointerdown", handlePointerDown);
+            document.removeEventListener("keydown", handleKeyDown);
+        };
+    }, [toggleDropdown]);
+
+    const signInButtons = (label) =>
+        providers &&
+        Object.values(providers).map((provider) => (
+            <button
+                type='button'
+                key={provider.name}
+                onClick={() => signIn(provider.id)}
+                className='black_btn cursor-pointer'
+            >
+                {label(provider)}
+            </button>
+        ));
+
+    // avoid flashing the sign-in button while the session is still loading
+    const avatarSkeleton = <div className='h-[37px] w-[37px] rounded-full bg-gray-200 animate-pulse' />;
 
     return (
         <nav className='flex-between w-full mb-16 pt-3'>
             <Link href='/' className='flex gap-2 flex-center'>
                 <Image
                     src='/assets/images/logo.png'
-                    alt='logo'
+                    alt='Prompt Hub logo'
                     width={120}
-                    height={120}
+                    height={28}
                     className='object-contain'
+                    priority
                 />
-                {/* <p className='logo_text'>Prompt Hub</p> */}
             </Link>
 
             {/* Desktop Navigation */}
             <div className='sm:flex hidden'>
-                {session?.user ? (
-                    <div className='flex gap-3 md:gap-5'>
+                {status === "loading" ? (
+                    avatarSkeleton
+                ) : session?.user ? (
+                    <div className='flex items-center gap-3 md:gap-5'>
                         <Link href='/create-prompt' className='black_btn'>
-                            Create Post
+                            Create Prompt
                         </Link>
 
-                        <button type='button' onClick={signOut} className='outline_btn cursor-pointer'>
+                        <button type='button' onClick={handleSignOut} className='outline_btn cursor-pointer'>
                             Sign Out
                         </button>
 
-                        <Link href='/profile'>
+                        <Link href='/profile' aria-label='My profile'>
                             <Image
-                                // src='/assets/images/logo.svg'
-                                src={session?.user.image}
+                                src={avatar}
                                 width={37}
                                 height={37}
                                 className='rounded-full'
@@ -63,42 +106,46 @@ const Nav = () => {
                         </Link>
                     </div>
                 ) : (
-                    <>
-                        {providers &&
-                            Object.values(providers).map((provider) => (
-                                <button
-                                    type='button'
-                                    key={provider.name}
-                                    onClick={() => {
-                                        signIn(provider.id);
-                                    }}
-                                    className='black_btn cursor-pointer'
-                                >
-                                    Sign In with {provider.name}
-                                </button>
-                            ))}
-                    </>
+                    signInButtons((provider) => `Sign In with ${provider.name}`)
                 )}
             </div>
 
             {/* Mobile Navigation */}
-            <div className='sm:hidden flex relative'>
-                {session?.user ? (
+            <div className='sm:hidden flex relative' ref={dropdownRef}>
+                {status === "loading" ? (
+                    avatarSkeleton
+                ) : session?.user ? (
                     <div className='flex'>
-                        <Image
-                            // src='/assets/images/logo.svg'
-                            src={session?.user.image}
-                            width={37}
-                            height={37}
-                            className='rounded-full'
-                            alt='profile'
+                        <button
+                            type='button'
                             onClick={() => setToggleDropdown(!toggleDropdown)}
-                        />
+                            aria-label='Open menu'
+                            aria-expanded={toggleDropdown}
+                            aria-haspopup='menu'
+                            className='rounded-full cursor-pointer'
+                        >
+                            <Image
+                                src={avatar}
+                                width={37}
+                                height={37}
+                                className='rounded-full'
+                                alt='profile'
+                            />
+                        </button>
 
+                        <AnimatePresence>
                         {toggleDropdown && (
-                            <div className='dropdown'>
+                            <motion.div
+                                role='menu'
+                                className='dropdown z-50 origin-top-right shadow-lg border border-gray-100'
+                                initial={{ opacity: 0, scale: 0.95, y: -8 }}
+                                animate={{ opacity: 1, scale: 1, y: 0 }}
+                                exit={{ opacity: 0, scale: 0.95, y: -8 }}
+                                transition={{ duration: 0.15, ease: "easeOut" }}
+                            >
                                 <Link
                                     href='/profile'
+                                    role='menuitem'
                                     className='dropdown_link'
                                     onClick={() => setToggleDropdown(false)}
                                 >
@@ -106,6 +153,7 @@ const Nav = () => {
                                 </Link>
                                 <Link
                                     href='/create-prompt'
+                                    role='menuitem'
                                     className='dropdown_link'
                                     onClick={() => setToggleDropdown(false)}
                                 >
@@ -113,33 +161,21 @@ const Nav = () => {
                                 </Link>
                                 <button
                                     type='button'
+                                    role='menuitem'
                                     onClick={() => {
                                         setToggleDropdown(false);
-                                        signOut();
+                                        handleSignOut();
                                     }}
-                                    className='mt-5 w-full black_btn'
+                                    className='mt-5 w-full black_btn cursor-pointer'
                                 >
                                     Sign Out
                                 </button>
-                            </div>
+                            </motion.div>
                         )}
+                        </AnimatePresence>
                     </div>
                 ) : (
-                    <>
-                        {providers &&
-                            Object.values(providers).map((provider) => (
-                                <button
-                                    type='button'
-                                    key={provider.name}
-                                    onClick={() => {
-                                        signIn(provider.id);
-                                    }}
-                                    className='black_btn'
-                                >
-                                    Sign in
-                                </button>
-                            ))}
-                    </>
+                    signInButtons(() => "Sign In")
                 )}
             </div>
         </nav>
