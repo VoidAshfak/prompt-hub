@@ -1,6 +1,6 @@
 "use client"
 
-import { AnimatePresence } from "motion/react";
+import MasonryGrid from "@/components/MasonryGrid";
 import PromptCard from "@/components/PromptCard";
 
 const Profile = ({name, desc, data, handleEdit, handleDelete}) => {
@@ -13,8 +13,8 @@ const Profile = ({name, desc, data, handleEdit, handleDelete}) => {
             {desc}
         </p>
 
-        <div className="mt-10 prompt_layout">
-            <AnimatePresence>
+        <div className="mt-10">
+            <MasonryGrid>
                 {data?.map((post, index) => (
                     <PromptCard
                     key={post._id}
@@ -24,7 +24,7 @@ const Profile = ({name, desc, data, handleEdit, handleDelete}) => {
                     handleDelete={handleDelete && (() => handleDelete(post))}
                     />
                 ))}
-            </AnimatePresence>
+            </MasonryGrid>
         </div>
 
     </section>

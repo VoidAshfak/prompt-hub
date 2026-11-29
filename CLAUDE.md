@@ -22,7 +22,10 @@ npm run dev     # next dev --turbopack
 npm run build   # production build
 npm run start   # serve production build
 npm run lint    # next lint
+npm run search:setup  # one-time/idempotent: backfill creatorUsername + create Atlas Search index
 ```
+
+Run `npm run build` before `npm run start`: `next dev` writes Turbopack output into `.next`, which `next start` can't serve (500 on every page).
 
 ## Environment
 
@@ -49,15 +52,17 @@ src/
     profile/[profileId]/page.jsx  another user's posts (read-only)
     api/
       auth/[...nextauth]/route.js   NextAuth config + signIn/session callbacks
-      prompt/route.js               GET all prompts (creator populated)
+      prompt/route.js               GET ?q=&cursor=&limit= -> { items, nextCursor } (feed + search, paginated)
       prompt/new/route.js           POST create prompt { prompt, tag } (auth required)
       prompt/[id]/route.js          GET / PATCH { prompt, tag } / DELETE (PATCH/DELETE: owner only)
       users/[id]/posts/route.js     GET prompts by creator id
   components/                  Feed, Form, Navbar, Profile, PromptCard, PromptCardList, Provider (SessionProvider)
-  models/                      prompt.model.js (creator ref User, prompt, tag, timestamps), user.model.js (email, username, image)
+  models/                      prompt.model.js (creator ref User, prompt, tag, creatorUsername, timestamps), user.model.js (email, username, image)
+  utils/search.js              Atlas Search index definition + $search query builder + regex fallback
   utils/db.js                  connectToDB(): cached mongoose connection
   utils/auth.js                authOptions + auth() server session helper
 public/assets/                 icons and images (logo.png used in Navbar)
+scripts/setup-search.mjs       run via `npm run search:setup`
 ```
 
 ## Conventions
@@ -69,7 +74,15 @@ public/assets/                 icons and images (logo.png used in Navbar)
 - Shared styling lives as utility classes in `src/app/globals.css` using `@apply` (`black_btn`, `outline_btn`, `head_text`, `orange_gradient`, `blue_gradient`, `green_gradient`, `desc`, `search_input`, `copy_btn`, `glassmorphism`, `prompt_card`, `form_textarea`, `form_input`, `dropdown`, `flex-center`, `flex-between`, ...). Reuse these before adding new ones.
 - `next.config.mjs` allows remote images from any hostname (needed for Google avatars).
 - Indentation: 4 spaces in most files.
-- Search in `Feed.jsx` is client-side: all prompts are fetched once and filtered by regex on username, tag and prompt text with a 500ms debounce.
+
+## Search
+
+- Server-side via MongoDB Atlas Search, index `prompts_search` on `prompthub.prompts` (definition in `src/utils/search.js`). Fields `prompt`, `tag`, `creatorUsername` are indexed as `string` + `autocomplete` (edgeGram 2-15): search-as-you-type, 1-typo fuzzy, tag > username > prompt boosts.
+- `creatorUsername` is denormalized because `$search` can't match populated refs. The Prompt `pre("save")` hook sets it; usernames never change. If they ever can, update prompts too.
+- If you change the index definition, re-run `npm run search:setup` (it updates the index in place).
+- `GET /api/prompt`: no `q` -> newest first, keyset cursor on `_id`. With `q` -> `$search` sorted by relevance, cursor is a `searchSequenceToken` (`searchAfter`). Creator is joined with `$lookup` in the same aggregation (one DB round trip). Never return all prompts.
+- Outside Atlas (`$search` unsupported) the API falls back to a case-insensitive regex scan: correct, but slow at scale.
+- `Feed.jsx`: 250ms debounce, aborts stale requests, 24 per page, infinite scroll via IntersectionObserver.
 
 ## Auth
 
@@ -85,9 +98,11 @@ public/assets/                 icons and images (logo.png used in Navbar)
 
 - Motion (`motion` package). Client components import from `motion/react`; server components (e.g. `app/page.jsx`) use `import * as motion from "motion/react-client"`.
 - `Provider.jsx` wraps the app in `<MotionConfig reducedMotion="user">`, so transform animations turn off for users who prefer reduced motion.
-- `app/template.jsx` fades each page in on navigation. `PromptCard` animates enter/exit/hover itself; its parents (`PromptCardList`, `Profile`) wrap the list in `AnimatePresence` and pass `index` for the stagger delay.
+- `app/template.jsx` fades each page in on navigation. `PromptCard` animates enter/exit/hover itself; `PromptCardList` and `Profile` render cards through `MasonryGrid` (wraps each column in `AnimatePresence`) and pass `index` for the stagger delay.
 
 ## Gotchas
 
 - `signIn` builds `username` with `profile.name.replace(" ", "")`, which removes only the first space.
 - `GET /api/users/[id]/posts` with a malformed id returns 500 (Mongoose CastError), not 404.
+- `layout.jsx` sets `suppressHydrationWarning` on `<html>`/`<body>` for attributes injected by browser extensions. It does not hide mismatches deeper in the tree.
+- `connectToDB()` has no in-flight promise cache; the first request after a cold start can hit Mongoose's 10s buffering timeout if Atlas is slow to connect.

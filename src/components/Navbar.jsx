@@ -76,7 +76,7 @@ const Nav = () => {
                     src='/assets/images/logo.png'
                     alt='Prompt Hub logo'
                     width={120}
-                    height={120}
+                    height={28}
                     className='object-contain'
                     priority
                 />

@@ -20,9 +20,12 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
     return (
-        <html lang="en">
+        // suppressHydrationWarning: browser extensions (Grammarly, ColorZilla, password managers...)
+        // add attributes to <html>/<body> before React hydrates. Only affects these two elements' attributes.
+        <html lang="en" suppressHydrationWarning>
             <body
                 className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+                suppressHydrationWarning
             >
                 <div className="main">
                     <div className="gradient" />
