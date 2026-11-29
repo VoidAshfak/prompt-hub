@@ -1,3 +1,6 @@
+"use client"
+
+import { AnimatePresence } from "motion/react";
 import PromptCard from "@/components/PromptCard";
 
 const Profile = ({name, desc, data, handleEdit, handleDelete}) => {
@@ -11,14 +14,17 @@ const Profile = ({name, desc, data, handleEdit, handleDelete}) => {
         </p>
 
         <div className="mt-10 prompt_layout">
-            {data?.map((post) => (
-                <PromptCard
-                key={post._id}
-                post={post}
-                handleEdit={handleEdit && (() => handleEdit(post))}
-                handleDelete={handleDelete && (() => handleDelete(post))}
-                />
-            ))}
+            <AnimatePresence>
+                {data?.map((post, index) => (
+                    <PromptCard
+                    key={post._id}
+                    index={index}
+                    post={post}
+                    handleEdit={handleEdit && (() => handleEdit(post))}
+                    handleDelete={handleDelete && (() => handleDelete(post))}
+                    />
+                ))}
+            </AnimatePresence>
         </div>
 
     </section>

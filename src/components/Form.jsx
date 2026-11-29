@@ -1,4 +1,7 @@
+"use client"
+
 import Link from "next/link"
+import { motion } from "motion/react"
 const Form = ({ type, post, setPost, submitting, handleSubmit }) => {
     return (
         <section className="w-full max-w-full flex-start flex-col">
@@ -9,12 +12,15 @@ const Form = ({ type, post, setPost, submitting, handleSubmit }) => {
                 {type} and share amazing prompts with the world, and also let others discover and apply your creative prompts for their projects.
             </p>
 
-            <form
+            <motion.form
                 onSubmit={handleSubmit}
                 className="mt-10 w-full max-w-2xl flex flex-col gap-7 glassmorphism"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, delay: 0.1, ease: "easeOut" }}
             >
                 <label>
-                    <span className="font-satoshi font-semibold text-base text-gray-700">
+                    <span className="font-semibold text-base text-gray-700">
                         Your AI Prompt
                     </span>
                     <textarea
@@ -28,7 +34,7 @@ const Form = ({ type, post, setPost, submitting, handleSubmit }) => {
                     </textarea>
                 </label>
                 <label>
-                    <span className="font-satoshi font-semibold text-base text-gray-700">
+                    <span className="font-semibold text-base text-gray-700">
                         Tag {` `} <span className="font-normal">(#product, #webdevelopment, #idea)</span>
                     </span>
                     <input
@@ -47,15 +53,17 @@ const Form = ({ type, post, setPost, submitting, handleSubmit }) => {
                         Cancel
                     </Link>
 
-                    <button
+                    <motion.button
                         type="submit"
                         disabled={submitting}
-                        className="px-5 py-1.5 text-sm bg-orange-500 rounded-full text-white cursor-pointer"
+                        className="px-5 py-1.5 text-sm bg-orange-500 rounded-full text-white cursor-pointer disabled:opacity-60"
+                        whileHover={submitting ? undefined : { scale: 1.05 }}
+                        whileTap={submitting ? undefined : { scale: 0.95 }}
                     >
                         {submitting ? `${type}...` : type}
-                    </button>
+                    </motion.button>
                 </div>
-            </form>
+            </motion.form>
         </section>
     )
 }
