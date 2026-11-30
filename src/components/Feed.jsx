@@ -42,7 +42,8 @@ const fetchPage = async ({ query, cursor, signal }) => {
     const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
     if (query) params.set("q", query);
     if (cursor) params.set("cursor", cursor);
-    const response = await fetch(`/api/prompt?${params}`, { signal });
+    // prompts and collections, mixed (item.type)
+    const response = await fetch(`/api/feed?${params}`, { signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json(); // { items, nextCursor }
 };
@@ -66,14 +67,14 @@ const LoadMoreButton = ({ count, loading, onClick }) => (
             whileHover={{ y: -2 }}
             whileTap={{ scale: 0.96 }}
         >
-            {loading ? 'Loading\u2026' : 'Load more prompts'}
+            {loading ? 'Loading\u2026' : 'Load more'}
             <span className='flex h-6 min-w-6 items-center justify-center rounded-full bg-white/15 px-1.5 text-xs tabular-nums transition-colors group-hover:bg-gray-900/10'>
                 {loading ? (
                     <span className='h-3 w-3 animate-spin rounded-full border-2 border-current border-r-transparent' />
                 ) : count ? (
                     `+${count}`
                 ) : (
-                    <motion.svg
+                    <svg
                         aria-hidden='true'
                         viewBox='0 0 24 24'
                         fill='none'
@@ -81,12 +82,10 @@ const LoadMoreButton = ({ count, loading, onClick }) => (
                         strokeWidth='2.4'
                         strokeLinecap='round'
                         strokeLinejoin='round'
-                        className='h-3.5 w-3.5'
-                        animate={{ y: [0, 2, 0] }}
-                        transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+                        className='nudge_down h-3.5 w-3.5 motion-reduce:animate-none'
                     >
                         <path d='M12 5v14M6 13l6 6 6-6' />
-                    </motion.svg>
+                    </svg>
                 )}
             </span>
         </motion.button>
@@ -129,7 +128,7 @@ const Feed = () => {
             .catch((err) => {
                 if (err.name === 'AbortError') return;
                 console.error("Failed to fetch posts:", err);
-                setResult({ query, posts: [], nextCursor: null, error: 'Could not load prompts. Please try again.' });
+                setResult({ query, posts: [], nextCursor: null, error: 'Could not load the feed. Please try again.' });
             });
 
         return () => controller.abort();
@@ -182,7 +181,7 @@ const Feed = () => {
             toast({
                 id: 'load-more',
                 variant: 'error',
-                title: 'Couldn\u2019t load more prompts',
+                title: 'Couldn\u2019t load more',
                 description: 'Check your connection and try again.',
                 action: { label: 'Retry', onClick: () => loadMoreRef.current?.() },
             });
@@ -207,10 +206,15 @@ const Feed = () => {
         return () => observer.disconnect();
     }, [prefetch, nextCursor, upcoming]);
 
-    const handleTagClick = (tag) => {
+    // stable: collection stacks are memoized on it
+    const handleTagClick = useCallback((tag) => {
         setSearchText(tag);
         setQuery(tag.trim());
-    }
+    }, []);
+
+    const removeItem = useCallback((id) => {
+        setResult((prev) => ({ ...prev, posts: prev.posts.filter((item) => item._id !== id) }));
+    }, []);
 
     const clearSearch = () => {
         setSearchText('');
@@ -229,6 +233,7 @@ const Feed = () => {
             >
             <motion.form
                 role='search'
+                data-tour='search'
                 className='relative w-full flex-center'
                 onSubmit={(e) => e.preventDefault()}
                 initial={{ opacity: 0, y: 16 }}
@@ -242,8 +247,8 @@ const Feed = () => {
                     className={`search_input peer ${docked ? 'bg-white shadow-2xl ring-1 ring-black/5' : ''}`}
                     type='text'
                     enterKeyHint='search'
-                    aria-label='Search prompts by tag, username or text'
-                    placeholder='Search for a tag or a username'
+                    aria-label='Search prompts and collections by tag, username or text'
+                    placeholder='Search prompts and collections'
                     value={searchText}
                     onChange={(e) => setSearchText(e.target.value)}
                     onKeyDown={(e) => e.key === 'Escape' && clearSearch()}
@@ -307,7 +312,7 @@ const Feed = () => {
                                 exit={{ opacity: 0 }}
                                 role='status'
                             >
-                                {error || <>No prompts match &ldquo;{query}&rdquo;.</>}{' '}
+                                {error || <>Nothing matches &ldquo;{query}&rdquo;.</>}{' '}
                                 {query && (
                                     <button type='button' onClick={clearSearch} className='font-medium text-orange-600 hover:underline cursor-pointer'>
                                         Clear search
@@ -322,6 +327,7 @@ const Feed = () => {
                         <PromptCardList
                             data={posts}
                             handleTagClick={handleTagClick}
+                            onCollectionDeleted={removeItem}
                             // next page's first cards, blurred under each column
                             peek={!loading && nextCursor ? upcoming?.items ?? [] : null}
                         />

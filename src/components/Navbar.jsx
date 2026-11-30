@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { signIn, signOut, useSession, getProviders } from "next-auth/react";
 import { AnimatePresence, motion } from "motion/react";
 import { BookmarkIcon } from "@/components/SaveButton";
+import CreateMenu from "@/components/CreateMenu";
 
 const PLACEHOLDER_AVATAR = "/assets/images/placeholder.jpeg";
 
@@ -59,6 +60,7 @@ const Nav = () => {
             <button
                 type='button'
                 key={provider.name}
+                data-tour='sign-in'
                 onClick={() => signIn(provider.id)}
                 className='black_btn cursor-pointer'
             >
@@ -88,14 +90,14 @@ const Nav = () => {
                     avatarSkeleton
                 ) : session?.user ? (
                     <div className='flex items-center gap-3 md:gap-5'>
-                        <Link href='/create-prompt' className='black_btn'>
-                            Create Prompt
-                        </Link>
+                        {/* create: a single prompt or a collection */}
+                        <CreateMenu />
 
                         <Link
                             href='/saved'
-                            aria-label='Saved prompts'
-                            title='Saved prompts'
+                            data-tour='saved'
+                            aria-label='Saved'
+                            title='Saved'
                             className={`flex h-[34px] w-[34px] items-center justify-center rounded-full border transition-colors ${pathname === "/saved" ? "border-orange-300 bg-orange-50 text-orange-500" : "border-gray-300 text-gray-600 hover:border-orange-300 hover:text-orange-500"}`}
                         >
                             <BookmarkIcon filled={pathname === "/saved"} className='h-4 w-4' />
@@ -125,7 +127,8 @@ const Nav = () => {
                 {status === "loading" ? (
                     avatarSkeleton
                 ) : session?.user ? (
-                    <div className='flex'>
+                    <div className='flex items-center gap-3'>
+                        <CreateMenu />
                         <button
                             type='button'
                             onClick={() => setToggleDropdown(!toggleDropdown)}
@@ -160,14 +163,6 @@ const Nav = () => {
                                     onClick={() => setToggleDropdown(false)}
                                 >
                                     My Profile
-                                </Link>
-                                <Link
-                                    href='/create-prompt'
-                                    role='menuitem'
-                                    className='dropdown_link'
-                                    onClick={() => setToggleDropdown(false)}
-                                >
-                                    Create Prompt
                                 </Link>
                                 <Link
                                     href='/saved'

@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata = {
     title: "Prompt Hub",
-    description: "Discover and share AI prompts",
+    description: "Discover, save and share AI prompts and prompt collections",
 };
 
 export default function RootLayout({ children }) {

@@ -1,13 +1,16 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import Link from "next/link"
 import { AnimatePresence, motion } from "motion/react"
 import MasonryGrid from "@/components/MasonryGrid";
 import PromptCard from "@/components/PromptCard";
 import TagFilter from "@/components/TagFilter";
 import CollectedPrompts from "@/components/CollectedPrompts";
-import { useStars } from "@/components/CollectionsProvider";
+import CollectionGrid from "@/components/CollectionGrid";
+import { DeckIcon } from "@/components/CollectionStack";
+import { useCollectionStars, useStars } from "@/components/CollectionsProvider";
+import ListSwitch from "@/components/ListSwitch";
 import { StarIcon } from "@/components/StarButton";
 import { formatTag, parseTagKeys } from "@/utils/tags";
 
@@ -32,18 +35,109 @@ const EmptyMessage = ({ children }) => (
     </motion.div>
 );
 
+const STARRED_LISTS = [
+    { key: "prompts", label: "Prompts", icon: <StarIcon className="h-4 w-4" /> },
+    { key: "collections", label: "Collections", icon: <DeckIcon className="h-4 w-4" /> },
+];
+
+// Starred tab: starred prompts or starred collections, each with a tag filter
+const StarredLists = ({ userId, isOwner }) => {
+    const [list, setList] = useState("prompts");
+    const stars = useStars();
+    const collectionStars = useCollectionStars();
+    const noun = list === "prompts" ? "prompts" : "collections";
+
+    const empty = (selected) => (
+        <EmptyMessage>
+            <StarIcon className="h-8 w-8 text-amber-400" />
+            {selected
+                ? `No starred ${noun} tagged ${formatTag(selected)}.`
+                : isOwner
+                    ? `Star ${noun} you like and they will show up here.`
+                    : `No starred ${noun} yet.`}
+        </EmptyMessage>
+    );
+
+    return (
+        <>
+            <div className="mt-8">
+                <ListSwitch label="Starred lists" options={STARRED_LISTS} value={list} onChange={setList} />
+            </div>
+            {list === "prompts" ? (
+                <CollectedPrompts
+                    key="prompts"
+                    endpoint={`/api/users/${userId}/stars`}
+                    tagsEndpoint={`/api/users/${userId}/stars/tags`}
+                    // on your own profile, unstarring a card removes it
+                    keep={isOwner ? (post) => !stars.loaded || stars.has(post._id) : undefined}
+                    empty={empty}
+                />
+            ) : (
+                <CollectedPrompts
+                    key="collections"
+                    noun="collections"
+                    endpoint={`/api/users/${userId}/stars/collections`}
+                    tagsEndpoint={`/api/users/${userId}/stars/collections/tags`}
+                    keep={isOwner ? (c) => !collectionStars.loaded || collectionStars.has(c._id) : undefined}
+                    renderItems={(items) => <CollectionGrid collections={items} />}
+                    empty={empty}
+                />
+            )}
+        </>
+    );
+};
+
+// Collections tab: loads on first open
+const UserCollections = ({ userId, isOwner }) => {
+    const [result, setResult] = useState({ userId: null, items: [] });
+    const loaded = result.userId === userId;
+
+    useEffect(() => {
+        const controller = new AbortController();
+        fetch(`/api/users/${userId}/collections`, { signal: controller.signal })
+            .then((res) => (res.ok ? res.json() : []))
+            .then((items) => setResult({ userId, items }))
+            .catch((err) => err.name !== "AbortError" && setResult({ userId, items: [] }));
+        return () => controller.abort();
+    }, [userId]);
+
+    if (!loaded) return <p className="mt-12 text-center text-sm text-gray-400">Loading&hellip;</p>;
+    if (!result.items.length) {
+        return (
+            <EmptyMessage>
+                <DeckIcon className="h-8 w-8 text-orange-400" />
+                {isOwner ? (
+                    <>
+                        Bundle prompts into a flashcard deck: workflow steps or versions to compare.
+                        <Link href="/create-collection" className="black_btn">Create a collection</Link>
+                    </>
+                ) : "No collections yet."}
+            </EmptyMessage>
+        );
+    }
+
+    return (
+        <div className="mt-8">
+            <CollectionGrid
+                collections={result.items}
+                onDeleted={(id) => setResult((prev) => ({ ...prev, items: prev.items.filter((c) => c._id !== id) }))}
+            />
+        </div>
+    );
+};
+
 const Profile = ({ userId, isOwner, name, desc, data, handleEdit, handleDelete }) => {
     const tabsId = useId();
     const [tab, setTab] = useState("prompts");
     const [tag, setTag] = useState(null);
-    const stars = useStars();
 
     const tags = countTags(data ?? []);
     const prompts = tag ? data.filter((post) => parseTagKeys(post.tag).includes(tag)) : data ?? [];
 
     const tabs = [
         { key: "prompts", label: "Prompts", count: data?.length },
-        { key: "starred", label: "Starred", icon: true },
+        { key: "collections", label: "Collections" },
+        { key: "starred", label: "Starred" },
     ];
 
     return (
@@ -69,7 +163,11 @@ const Profile = ({ userId, isOwner, name, desc, data, handleEdit, handleDelete }
                             onClick={() => setTab(t.key)}
                             className={`relative flex cursor-pointer items-center gap-1.5 pb-3 text-sm font-semibold transition-colors ${active ? "text-gray-900" : "text-gray-500 hover:text-gray-800"}`}
                         >
-                            {t.icon && <StarIcon filled={active} className={`h-4 w-4 ${active ? "text-amber-500" : ""}`} />}
+                            {t.key === "starred" ? (
+                                <StarIcon filled={active} className={`h-4 w-4 ${active ? "text-amber-500" : ""}`} />
+                            ) : t.key === "collections" ? (
+                                <DeckIcon className={`h-4 w-4 ${active ? "text-orange-500" : ""}`} />
+                            ) : null}
                             {t.label}
                             {t.count !== undefined && (
                                 <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium tabular-nums text-gray-500">{t.count}</span>
@@ -124,23 +222,10 @@ const Profile = ({ userId, isOwner, name, desc, data, handleEdit, handleDelete }
                                 </EmptyMessage>
                             )}
                         </div>
+                    ) : tab === "collections" ? (
+                        userId ? <UserCollections userId={userId} isOwner={isOwner} /> : null
                     ) : userId ? (
-                        <CollectedPrompts
-                            endpoint={`/api/users/${userId}/stars`}
-                            tagsEndpoint={`/api/users/${userId}/stars/tags`}
-                            // on your own profile, unstarring a card removes it
-                            keep={isOwner ? (post) => !stars.loaded || stars.has(post._id) : undefined}
-                            empty={(selected) => (
-                                <EmptyMessage>
-                                    <StarIcon className="h-8 w-8 text-amber-400" />
-                                    {selected
-                                        ? `No starred prompts tagged ${formatTag(selected)}.`
-                                        : isOwner
-                                            ? "Star prompts you like and they will show up here."
-                                            : "No starred prompts yet."}
-                                </EmptyMessage>
-                            )}
-                        />
+                        <StarredLists userId={userId} isOwner={isOwner} />
                     ) : null}
                 </motion.div>
             </AnimatePresence>

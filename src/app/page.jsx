@@ -1,5 +1,6 @@
 import * as motion from "motion/react-client"
 import Feed from "@/components/Feed"
+import Onboarding from "@/components/onboarding/Onboarding"
 
 const container = {
     hidden: {},
@@ -20,15 +21,16 @@ export default function Home() {
             animate="show"
         >
             <motion.h1 variants={fadeUp} className="head_text text-center">
-                Discover & Share
+                Find the Prompt
                 <br className="max-md:hidden" />
-                <span className="orange_gradient text-center">AI-Powered Prompts</span>
+                <span className="orange_gradient text-center"> That Gets It Right</span>
             </motion.h1>
             <motion.p variants={fadeUp} className="desc text-center">
-                Prompt Hub is an open-source AI prompting tool for modern world to discover, create and share creative prompts
+                Discover prompts the community stars most, save the ones you use, and share your own: a single prompt or a whole collection for multi-step workflows and side-by-side versions.
             </motion.p>
 
             <Feed/>
+            <Onboarding />
 
         </motion.section>
     )

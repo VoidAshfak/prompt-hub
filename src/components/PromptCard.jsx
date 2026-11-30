@@ -66,6 +66,7 @@ const PromptCard = ({ post, index = 0, peek = false, handleTagClick, handleEdit,
         // Motion's transform, so it can't inherit the entrance delay or jitter at the edge.
         <motion.div
             className={`group w-full ${peek ? "peek_card" : "peek_reveal"}`}
+            data-tour={peek ? undefined : "prompt-card"}
             inert={peek || undefined}
             aria-hidden={peek || undefined}
             initial={{ opacity: 0, y: 24 }}

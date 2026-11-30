@@ -11,12 +11,22 @@ const fetchJson = async (url, signal) => {
     return res.json();
 };
 
-// A paged prompt list with a tag filter on top, e.g. Saved or a profile's Starred tab.
+const renderPrompts = (items) => (
+    <MasonryGrid>
+        {items.map((post, index) => (
+            <PromptCard key={post._id} index={index % 24} post={post} />
+        ))}
+    </MasonryGrid>
+);
+
+// A paged list with a tag filter on top, e.g. Saved or a profile's Starred tab.
 //   endpoint      GET ?tag=&cursor= -> { items, nextCursor }
 //   tagsEndpoint  GET -> [{ tag, count }]
-//   keep(post)    optional: hide cards the user removed here (unsave, unstar)
+//   keep(item)    optional: hide items the user removed here (unsave, unstar)
 //   empty(tag)    what to show when nothing matches
-const CollectedPrompts = ({ endpoint, tagsEndpoint, keep, empty }) => {
+//   renderItems   optional: (items) => JSX; prompt cards by default
+//   noun          for messages ("prompts", "collections")
+const CollectedPrompts = ({ endpoint, tagsEndpoint, keep, empty, renderItems = renderPrompts, noun = "prompts" }) => {
     const [tag, setTag] = useState(null);
     const [tags, setTags] = useState([]);
     // results are tagged with the request they answer; loading = not answered yet
@@ -48,10 +58,10 @@ const CollectedPrompts = ({ endpoint, tagsEndpoint, keep, empty }) => {
             .catch((err) => {
                 if (err.name === "AbortError") return;
                 console.error("Failed to load prompts:", err);
-                setResult({ key: requestKey, items: [], nextCursor: null, error: "Could not load prompts. Please try again." });
+                setResult({ key: requestKey, items: [], nextCursor: null, error: `Could not load ${noun}. Please try again.` });
             });
         return () => controller.abort();
-    }, [pageUrl, requestKey]);
+    }, [pageUrl, requestKey, noun]);
 
     const loadMore = useCallback(async () => {
         if (!result.nextCursor || loadingMore || loading) return;
@@ -100,11 +110,7 @@ const CollectedPrompts = ({ endpoint, tagsEndpoint, keep, empty }) => {
                 empty(tag)
             ) : (
                 <div className={`transition-opacity duration-200 ${loading ? "opacity-50" : "opacity-100"}`}>
-                    <MasonryGrid>
-                        {items.map((post, index) => (
-                            <PromptCard key={post._id} index={index % 24} post={post} />
-                        ))}
-                    </MasonryGrid>
+                    {renderItems(items)}
                     <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
                     {loadingMore && <p role="status" className="py-6 text-center text-sm text-gray-500">Loading more…</p>}
                 </div>

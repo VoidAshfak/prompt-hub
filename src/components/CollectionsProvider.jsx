@@ -3,7 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useSession } from "next-auth/react"
 
-// Which prompts the signed-in user has starred and saved, shared by every PromptCard.
+// Which prompts and collections the signed-in user has starred and saved, shared by
+// every card.
 // Each list is loaded once per sign-in. Toggles update the UI at once and roll back
 // on failure. Star counts returned by the server are kept per prompt, so a card shows
 // the latest count even if its own data is older.
@@ -22,6 +23,7 @@ const useIdCollection = (userId, kind) => {
     useEffect(() => {
         if (!userId) return;
         const controller = new AbortController();
+        // kind is the API path: "stars", "saved", "collections/stars", "collections/saved"
         fetch(`/api/${kind}/ids`, { signal: controller.signal })
             .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
             .then((list) => setState({ userId, ids: new Set(list), counts: {} }))
@@ -86,6 +88,8 @@ const useIdCollection = (userId, kind) => {
 
 const StarsContext = createContext(null);
 const SavedContext = createContext(null);
+const CollectionStarsContext = createContext(null);
+const SavedCollectionsContext = createContext(null);
 
 export const CollectionsProvider = ({ children }) => {
     const { data: session, status } = useSession();
@@ -93,10 +97,16 @@ export const CollectionsProvider = ({ children }) => {
 
     const stars = useIdCollection(userId, "stars");
     const saved = useIdCollection(userId, "saved");
+    const collectionStars = useIdCollection(userId, "collections/stars");
+    const savedCollections = useIdCollection(userId, "collections/saved");
 
     return (
         <StarsContext.Provider value={stars}>
-            <SavedContext.Provider value={saved}>{children}</SavedContext.Provider>
+            <SavedContext.Provider value={saved}>
+                <CollectionStarsContext.Provider value={collectionStars}>
+                    <SavedCollectionsContext.Provider value={savedCollections}>{children}</SavedCollectionsContext.Provider>
+                </CollectionStarsContext.Provider>
+            </SavedContext.Provider>
         </StarsContext.Provider>
     );
 };
@@ -109,3 +119,5 @@ const useRequired = (context, name) => {
 
 export const useStars = () => useRequired(StarsContext, "useStars");
 export const useSaved = () => useRequired(SavedContext, "useSaved");
+export const useCollectionStars = () => useRequired(CollectionStarsContext, "useCollectionStars");
+export const useSavedCollections = () => useRequired(SavedCollectionsContext, "useSavedCollections");

@@ -23,9 +23,10 @@ npm run dev     # next dev (Turbopack is the default)
 npm run build   # production build
 npm run start   # serve production build
 npm run lint    # eslint . (`next lint` was removed in Next 16)
-npm run search:setup  # one-time/idempotent: backfill creatorUsername + create Atlas Search index
+npm run search:setup  # idempotent: backfills + recounts, creates/updates both Atlas Search indexes
 npm run seed:demo     # replace demo data: 18 users, 484 prompts, stars, saves (all `demo: true`)
 npm run seed:demo -- --reset  # remove only the demo data
+npm run seed:demo -- --collections  # replace only the demo collections (+ their stars/saves)
 ```
 
 Run `npm run build` before `npm run start`: `next dev` writes Turbopack output into `.next`, which `next start` can't serve (500 on every page).
@@ -80,14 +81,15 @@ scripts/setup-search.mjs       run via `npm run search:setup`
 
 ## Search
 
-- Server-side via MongoDB Atlas Search, index `prompts_search` on `prompthub.prompts` (definition in `src/utils/search.js`). Fields `prompt`, `tag`, `creatorUsername` are indexed as `string` + `autocomplete` (edgeGram 2-15): search-as-you-type, 1-typo fuzzy, tag > username > prompt boosts.
+- Server-side via MongoDB Atlas Search: index `prompts_search` on `prompts` (`prompt`, `tag`, `creatorUsername`) and `collections_search` on `collections` (`title`, `description`, `tag`, `creatorUsername`, `cards.title`, `cards.prompt`). Definitions in `src/utils/search.js`. Text fields are `string` + `autocomplete` (edgeGram 2-15): search-as-you-type, 1-typo fuzzy, tag/title > username > body boosts. Both use the same score function, so results from the two compare.
 - `creatorUsername` is denormalized because `$search` can't match populated refs. The Prompt `pre("save")` hook sets it; usernames never change. If they ever can, update prompts too.
 - If you change the index definition, re-run `npm run search:setup` (it updates the index in place).
-- `GET /api/prompt`: no `q` -> most starred first, then newest; keyset cursor `"<starCount>_<_id>"` on the `{ starCount: -1, _id: -1 }` index. With `q` -> `$search` sorted by relevance x (1 + ln(1 + starCount)), cursor is a `searchSequenceToken` (`searchAfter`). Creator is joined with `$lookup` in the same aggregation (one DB round trip). Never return all prompts.
+- Home feed: `GET /api/feed?q=&cursor=&limit=` -> `{ items, nextCursor }`, prompts and collections mixed, each item has `type: "prompt" | "collection"`. One aggregation: a prompts branch plus a `$unionWith` collections branch, each taking its next `limit + 1` after the cursor, then merged. No `q`: most starred first, then newest (`{ starCount: -1, _id: -1 }` indexes). With `q`: `$search` on both indexes, relevance x (1 + ln(1 + starCount)). Cursor `"<rank>_<_id>"` (rank = starCount or search score). Creator joined with `$lookup` in the same aggregation. Never return all items.
+- `GET /api/prompt` (prompts only, searchSequenceToken paging) still works but the UI no longer uses it.
 - Outside Atlas (`$search` unsupported) the API falls back to a case-insensitive regex scan: correct, but slow at scale.
 - Tags: `tag` is free text that may hold several hashtags (`#job, #ai`). The Prompt `pre("save")` hook stores `tagKeys` (`["job","ai"]`, via `parseTagKeys` in `src/utils/tags.js`) with a multikey index. `GET /api/tags?q=` returns `[{ tag, count }]` (prefix match, most used first) for `TagInput.jsx`, which autocompletes the hashtag being typed. `search:setup` backfills `tagKeys`.
 - Visibility: `Prompt.visibility` is `"public"` (default; missing = public) or `"private"`. Helpers in `src/utils/visibility.js` (`PUBLIC_FILTER`, `visibleTo`, `canView`). Feed, search, tags and other users' profiles return public prompts only. Owners see their own private prompts on their profile. `GET /api/prompt/[id]` answers 404 for someone else's private prompt. Any new read endpoint must apply these filters.
-- `Feed.jsx`: 250ms debounce, aborts stale requests, 12 per page. No auto infinite scroll: when the end of the list nears, the next page is prefetched and its first card per column peeks out blurred (`PromptCard peek`, `.peek_card` in `globals.css`) under a "Load more" button; clicking it appends the page and the same card elements sharpen in place. Build MasonryGrid children as one flat array: `Children.toArray` prefixes keys per nested array, so a card moving between arrays would remount.
+- `Feed.jsx` (via `/api/feed`; `PromptCardList` renders `PromptCard` or `CollectionStack` per item, plus the deck viewer): 250ms debounce, aborts stale requests, 12 per page. A collection's tag chip searches that tag, like a prompt's. No auto infinite scroll: when the end of the list nears, the next page is prefetched and its first card per column peeks out blurred (`PromptCard peek`, `.peek_card` in `globals.css`) under a "Load more" button; clicking it appends the page and the same card elements sharpen in place. Build MasonryGrid children as one flat array: `Children.toArray` prefixes keys per nested array, so a card moving between arrays would remount.
 
 ## Stars and Saved
 
@@ -97,6 +99,26 @@ scripts/setup-search.mjs       run via `npm run search:setup`
 - API: `PUT`/`DELETE /api/stars/[promptId]` -> `{ starred, starCount }`, `GET /api/stars/ids`; `GET /api/saved?tag=&cursor=`, `/api/saved/tags`, `/api/saved/ids`, `PUT`/`DELETE /api/saved/[promptId]`; `GET /api/users/[id]/stars?tag=&cursor=` and `/api/users/[id]/stars/tags` (a profile's Starred tab). Lists hide deleted prompts and others' private ones; `tag` is a tag key (`#` and case are ignored).
 - Deleting a prompt deletes its stars and saves (`DELETE /api/prompt/[id]`).
 - Client: `CollectionsProvider` (in `Provider.jsx`) loads star + saved ids once per sign-in; `useStars()` / `useSaved()` give `has`, `toggle` (optimistic, rolls back on failure) and, for stars, the latest `count`. `StarButton` (card footer, with count) and `SaveButton` (bookmark, card header). `CollectedPrompts` + `TagFilter` render the Saved page and the profile Starred tab; the profile Prompts tab filters client-side.
+
+## Collections
+
+- A collection is a deck of 2-20 prompt cards: `kind` `"workflow"` (steps in order) or `"versions"` (variations of one prompt). Model `src/models/collection.model.js`; cards are embedded `{ title, prompt }` copies, not Prompt refs (so versions don't flood the feed and survive prompt edits/deletes). Limits, kind labels and body validation (`parseCollectionInput`) live in `src/utils/collectionInput.js`, shared by API and form.
+- API: `GET /api/collections?tag=&cursor=&limit=` (public, most starred first, keyset cursor `"<starCount>_<_id>"` like the prompt feed, full cards + creator), `POST /api/collections`, `GET`/`PATCH`/`DELETE /api/collections/[id]` (owner only; someone else's private one is 404; delete also removes its stars and saves), `GET /api/users/[id]/collections`. Same visibility rules as prompts.
+- Stars and saves work like the prompt ones: `CollectionStar` / `SavedCollection` (`userItemSchema("collection", "Collection")` in `src/models/userPrompt.js`), `Collection.starCount` kept in step by `$inc`. `src/utils/collections.js` helpers take `target: PROMPTS | COLLECTIONS`. Routes: `PUT`/`DELETE /api/collections/stars/[collectionId]` -> `{ starred, starCount }`, `/api/collections/stars/ids`; `GET /api/collections/saved?tag=&cursor=`, `/saved/tags`, `/saved/ids`, `PUT`/`DELETE /api/collections/saved/[collectionId]`; `GET /api/users/[id]/stars/collections?tag=` + `/tags`. Client: `useCollectionStars()` / `useSavedCollections()` from `CollectionsProvider`; `StarButton` / `SaveButton` take `target="collection"`. The Saved page (`?tab=collections`) and the profile Starred tab switch between prompts and collections (`ListSwitch`, `CollectedPrompts renderItems`).
+- UI: `CollectionStack` (card stack; back layers fan out on hover via CSS `translate`/`rotate`; the "open" button fills the card under its content so the save/star buttons and tag chips can be real buttons), `CollectionViewer` (flashcard dialog: portal to `body`, blurred backdrop, shared `layoutId` so the stack grows into the dialog, swipe/arrow keys/dots, Esc, focus trap, scroll lock), `CollectionGrid` (stacks + viewer in a `LayoutGroup`, used on profile/Saved lists; the home feed mixes stacks into `PromptCardList`), `CollectionForm` (create/edit with `Reorder` cards, "From my prompts" picker, live preview). Pages `/create-collection`, `/update-collection?id=`; profile "Collections" tab.
+- Fixed overlays must be portaled: `app/template.jsx` transforms each page, which would make `position: fixed` relative to it.
+- Viewer performance (measured, keep these): flip state lives in `Deck`, not the `layoutId` panel (re-rendering a layout node makes Motion re-measure the page); swipe uses pointer events on a motion value, not Motion `drag` (it re-measures layout + scroll on every new front card); the blur is never under moving content (tint only during the morph, then 4 blurred strips around the panel, cards clipped 3px inside it). A full-screen `backdrop-filter` is recomputed on every animation frame and dropped flips to ~45 fps on an iGPU.
+
+## Onboarding
+
+- First visit to the home page: `components/onboarding/Onboarding.jsx` (mounted in `app/page.jsx`, portaled to `body`) shows `WelcomeModal` (the welcome video + feature summary), then `CoachTour` (spotlight + tooltip coach marks). Closing the modal any way starts the tour; "Skip the tour" ends it.
+- Stage `"welcome" | "tour" | "done"` is per browser in localStorage `prompthub:onboarding` (`src/utils/onboarding.js`, read with `useSyncExternalStore`; `restartOnboarding()` replays it). Reset by hand: delete that key.
+- Tour steps point at `data-tour="..."` attributes (`search`, `prompt-card`, `star`, `save`, `collection`, `create`, `saved`, `sign-in`). Steps whose element is missing are skipped (signed-out users skip create/saved; signed-in skip sign-in). If you rename or move those elements, keep the attributes.
+- The video is a Remotion project in `video/` (own `package.json`, ignored by the root ESLint). Edit scenes in `video/src/scenes`, preview with `cd video && npm run dev`, re-render with `cd video && npm run render` (writes `public/tour/welcome.mp4` + `welcome-poster.jpg`). Remotion needs a company license for teams over 3 people.
+
+## Navbar
+
+- Creating starts from the "+" button (`CreateMenu.jsx`, desktop and mobile): a menu with "Single prompt" (`/create-prompt`) and "Collection" (`/create-collection`). Arrow keys, Escape, outside click and navigation close it.
 
 ## Auth
 
