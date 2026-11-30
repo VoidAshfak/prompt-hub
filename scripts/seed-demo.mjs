@@ -2,6 +2,9 @@
 //
 //   npm run seed:demo              replace the demo data (removes old demo data first)
 //   npm run seed:demo -- --reset   only remove the demo data
+//   npm run seed:demo -- --collections   only replace the demo collections and their
+//                                  stars/saves (keeps everything else, including real users'
+//                                  stars on demo prompts; their stars on demo collections go)
 //
 // Every document it creates has `demo: true`; nothing else is touched, except that
 // real users' stars/saves on demo prompts go away with those prompts. Output is
@@ -11,6 +14,7 @@
 
 import mongoose from "mongoose";
 import { DEMO_USERS, DEMO_PROMPTS, TEMPLATES } from "./demo-data.mjs";
+import { DEMO_COLLECTIONS } from "./demo-collections.mjs";
 import { cleanTagText, parseTagKeys } from "../src/utils/tags.js";
 
 const GENERATED_PROMPTS = 400;
@@ -24,6 +28,7 @@ if (!uri) {
     process.exit(1);
 }
 const resetOnly = process.argv.includes("--reset");
+const collectionsOnly = process.argv.includes("--collections");
 
 // --- deterministic random -------------------------------------------------------
 let seed = 20261130;
@@ -68,6 +73,7 @@ const removeDemo = async (db) => {
     const stars = await db.collection("stars").deleteMany(filter);
     const saved = await db.collection("savedprompts").deleteMany(filter);
     const removedPrompts = await prompts.deleteMany({ $or: [{ demo: true }, { creator: { $in: demoUserIds } }] });
+    const collections = await removeDemoCollections(db, demoUserIds);
     const users = await db.collection("users").deleteMany({ demo: true });
 
     for (const promptId of touched) {
@@ -77,8 +83,28 @@ const removeDemo = async (db) => {
 
     console.log(
         `Removed demo data: ${users.deletedCount} users, ${removedPrompts.deletedCount} prompts, ` +
-        `${stars.deletedCount} stars, ${saved.deletedCount} saves.`
+        `${stars.deletedCount} stars, ${saved.deletedCount} saves, ${collections} collections.`
     );
+};
+
+// demo collections + every star/save on them, and demo users' stars/saves of collections
+const removeDemoCollections = async (db, demoUserIds) => {
+    const collections = db.collection("collections");
+    const filter = { $or: [{ demo: true }, { creator: { $in: demoUserIds } }] };
+    const ids = (await collections.find(filter, { projection: { _id: 1 } }).toArray()).map((c) => c._id);
+
+    // demo users' stars on real collections (none by default) -> recount those after
+    const touched = await db.collection("collectionstars").distinct("collection", { user: { $in: demoUserIds }, collection: { $nin: ids } });
+    const activity = { $or: [{ demo: true }, { user: { $in: demoUserIds } }, { collection: { $in: ids } }] };
+    await db.collection("collectionstars").deleteMany(activity);
+    await db.collection("savedcollections").deleteMany(activity);
+    const result = await collections.deleteMany(filter);
+
+    for (const id of touched) {
+        const count = await db.collection("collectionstars").countDocuments({ collection: id });
+        await collections.updateOne({ _id: id }, { $set: { starCount: count } });
+    }
+    return result.deletedCount;
 };
 
 // --- build ----------------------------------------------------------------------
@@ -152,8 +178,51 @@ const buildPrompts = (users, now) => {
     });
 };
 
-// stars and saves: every user picks prompts they can see, good ones far more often
-const buildActivity = (users, prompts, now, { min, max, curve }) => {
+// collections: hand-written decks, created over the last month
+const buildCollections = (users, now) => {
+    const byKey = Object.fromEntries(users.map((u) => [u.key, u]));
+    return DEMO_COLLECTIONS.map((c) => {
+        const createdAt = new Date(now.getTime() - randInt(1, 30) * DAY - randInt(0, 23) * 60 * 60 * 1000);
+        const tag = cleanTagText(c.tag);
+        const user = byKey[c.by];
+        return { quality: 1.5 + random() * 3, doc: {
+            _id: idAt(createdAt),
+            creator: user.doc._id,
+            creatorUsername: user.doc.username,
+            title: c.title,
+            description: c.description,
+            kind: c.kind,
+            tag,
+            tagKeys: parseTagKeys(tag),
+            visibility: "public",
+            starCount: 0,
+            cards: c.cards.map((card) => ({ _id: idAt(createdAt), title: card.title, prompt: card.prompt })),
+            demo: true,
+            createdAt,
+            updatedAt: createdAt,
+            __v: 0,
+        } };
+    });
+};
+
+// collections + who starred/saved them; sets starCount from the stars
+const seedCollections = async (db, users, now) => {
+    const collections = buildCollections(users, now);
+    const stars = buildActivity(users, collections, now, { min: 1, max: 6, curve: 1.6 }, "collection");
+    const saves = buildActivity(users, collections, now, { min: 0, max: 3, curve: 1.4 }, "collection");
+    const counts = new Map();
+    for (const s of stars) counts.set(String(s.collection), (counts.get(String(s.collection)) ?? 0) + 1);
+    for (const c of collections) c.doc.starCount = counts.get(String(c.doc._id)) ?? 0;
+
+    await db.collection("collections").insertMany(collections.map((c) => c.doc));
+    if (stars.length) await db.collection("collectionstars").insertMany(stars, { ordered: false });
+    if (saves.length) await db.collection("savedcollections").insertMany(saves, { ordered: false });
+    return { collections: collections.length, stars: stars.length, saves: saves.length };
+};
+
+// stars and saves: every user picks items they can see, good ones far more often.
+// `field`: "prompt" or "collection" (what the docs point at)
+const buildActivity = (users, prompts, now, { min, max, curve }, field = "prompt") => {
     const docs = [];
     for (const user of users) {
         const visible = prompts.filter(
@@ -166,7 +235,7 @@ const buildActivity = (users, prompts, now, { min, max, curve }) => {
         );
         for (const p of chosen) {
             const createdAt = between(p.doc.createdAt, now);
-            docs.push({ _id: idAt(createdAt), user: user.doc._id, prompt: p.doc._id, createdAt, demo: true });
+            docs.push({ _id: idAt(createdAt), user: user.doc._id, [field]: p.doc._id, createdAt, demo: true });
         }
     }
     return docs;
@@ -177,9 +246,27 @@ await mongoose.connect(uri, { dbName: "prompthub" });
 const db = mongoose.connection.db;
 
 try {
-    await removeDemo(db);
+    if (collectionsOnly) {
+        // reuse the demo users already in the DB (same emails buildUsers makes)
+        const emails = DEMO_USERS.map((u) => `${u.name.toLowerCase().replace(" ", ".")}@example.com`);
+        const existing = await db.collection("users").find({ demo: true, email: { $in: emails } }).toArray();
+        if (existing.length !== DEMO_USERS.length) {
+            console.error("Demo users are missing. Run the full seed first: npm run seed:demo");
+            process.exitCode = 1;
+        } else {
+            const users = DEMO_USERS.map((u, i) => ({ ...u, doc: existing.find((d) => d.email === emails[i]) }));
+            const removed = await removeDemoCollections(db, users.map((u) => u.doc._id));
+            const added = await seedCollections(db, users, new Date());
+            console.log(
+                `Replaced demo collections: removed ${removed}, added ${added.collections} ` +
+                `(${added.stars} stars, ${added.saves} saves).`
+            );
+        }
+    } else {
+        await removeDemo(db);
+    }
 
-    if (!resetOnly) {
+    if (!resetOnly && !collectionsOnly) {
         const now = new Date();
         const users = buildUsers(now);
         const prompts = buildPrompts(users, now);
@@ -194,12 +281,14 @@ try {
         await db.collection("prompts").insertMany(prompts.map((p) => p.doc));
         await db.collection("stars").insertMany(stars, { ordered: false });
         await db.collection("savedprompts").insertMany(saves, { ordered: false });
+        const collections = await seedCollections(db, users, now);
 
         const top = [...prompts].sort((a, b) => b.doc.starCount - a.doc.starCount).slice(0, 3);
         const privateCount = prompts.filter((p) => p.doc.visibility === "private").length;
         console.log(
             `Seeded ${users.length} users, ${prompts.length} prompts (${privateCount} private), ` +
-            `${stars.length} stars, ${saves.length} saves.`
+            `${stars.length} stars, ${saves.length} saves, ${collections.collections} collections ` +
+            `(${collections.stars} stars, ${collections.saves} saves).`
         );
         console.log("Most starred:");
         for (const p of top) console.log(`  ${p.doc.starCount}  ${p.doc.prompt.slice(0, 70)}...`);

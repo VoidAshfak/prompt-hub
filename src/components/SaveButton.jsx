@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation"
 import { signIn } from "next-auth/react"
 import { motion } from "motion/react"
-import { useSaved } from "@/components/CollectionsProvider"
+import { useSaved, useSavedCollections } from "@/components/CollectionsProvider"
 import { useToast } from "@/components/ToastProvider"
 
 export const BookmarkIcon = ({ filled, className }) => (
@@ -21,10 +21,15 @@ export const BookmarkIcon = ({ filled, className }) => (
     </svg>
 );
 
-// Bookmark toggle on a prompt card: saves the prompt to the user's private Saved list.
+// Bookmark toggle: saves the prompt (or collection) to the user's private Saved page.
 // Signed-out users get a toast with a sign-in button.
-const SaveButton = ({ promptId }) => {
-    const saved = useSaved();
+// `target`: "prompt" (promptId) or "collection" (promptId is then the collection's id).
+const SaveButton = ({ promptId, target = "prompt", className = "copy_btn relative" }) => {
+    // both hooks always run (rules of hooks); the target picks the store
+    const savedPrompts = useSaved();
+    const savedCollections = useSavedCollections();
+    const saved = target === "collection" ? savedCollections : savedPrompts;
+    const savedPage = target === "collection" ? "/saved?tab=collections" : "/saved";
     const { toast } = useToast();
     const router = useRouter();
     const isSaved = saved.has(promptId);
@@ -36,7 +41,7 @@ const SaveButton = ({ promptId }) => {
             toast({
                 id: toastId,
                 variant: "error",
-                title: "Couldn’t update your saved prompts",
+                title: `Couldn’t update your saved ${target}s`,
                 description: "Check your connection and try again.",
                 action: { label: "Retry", onClick: retry },
             });
@@ -49,7 +54,7 @@ const SaveButton = ({ promptId }) => {
             title: result.on ? "Saved" : "Removed from saved",
             description: result.on ? "Find it any time under Saved." : undefined,
             action: result.on
-                ? { label: "View", onClick: () => router.push("/saved") }
+                ? { label: "View", onClick: () => router.push(savedPage) }
                 : { label: "Undo", onClick: async () => notify(await saved.set(promptId, true), () => {}) },
         });
     };
@@ -59,8 +64,8 @@ const SaveButton = ({ promptId }) => {
             toast({
                 id: "sign-in",
                 variant: "info",
-                title: "Sign in to save prompts",
-                description: "Keep prompts you like in one place.",
+                title: `Sign in to save ${target}s`,
+                description: `Keep ${target}s you like in one place.`,
                 action: { label: "Sign in", onClick: () => signIn("google") },
             });
             return;
@@ -69,7 +74,7 @@ const SaveButton = ({ promptId }) => {
         notify(await saved.toggle(promptId), async () => notify(await saved.set(promptId, on), () => {}));
     };
 
-    const label = !saved.signedIn ? "Sign in to save prompts" : isSaved ? "Remove from saved" : "Save prompt";
+    const label = !saved.signedIn ? `Sign in to save ${target}s` : isSaved ? "Remove from saved" : `Save ${target}`;
 
     return (
         <motion.button
@@ -78,7 +83,7 @@ const SaveButton = ({ promptId }) => {
             aria-label={label}
             aria-pressed={saved.signedIn ? isSaved : undefined}
             title={label}
-            className="copy_btn relative"
+            className={className}
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.85 }}
             animate={{ backgroundColor: isSaved ? "rgba(255, 237, 213, 1)" : "rgba(255, 255, 255, 0.1)" }} // orange-100

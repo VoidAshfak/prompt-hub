@@ -1,10 +1,15 @@
 "use client"
 
+import { Suspense, useState } from "react"
 import Link from "next/link"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { signIn, useSession } from "next-auth/react"
 import { motion } from "motion/react"
 import CollectedPrompts from "@/components/CollectedPrompts"
-import { useSaved } from "@/components/CollectionsProvider"
+import CollectionGrid from "@/components/CollectionGrid"
+import { DeckIcon } from "@/components/CollectionStack"
+import ListSwitch from "@/components/ListSwitch"
+import { useSaved, useSavedCollections } from "@/components/CollectionsProvider"
 import { BookmarkIcon } from "@/components/SaveButton"
 import { formatTag } from "@/utils/tags"
 
@@ -28,37 +33,32 @@ const EmptyState = ({ title, text, action }) => (
     </motion.div>
 );
 
-const SavedPage = () => {
-    const { status } = useSession();
+const TABS = [
+    { key: "prompts", label: "Prompts", icon: <BookmarkIcon className="h-4 w-4" /> },
+    { key: "collections", label: "Collections", icon: <DeckIcon className="h-4 w-4" /> },
+];
+
+const SavedLists = () => {
+    const searchParams = useSearchParams();
+    const router = useRouter();
+    const pathname = usePathname();
+    const tab = searchParams.get("tab") === "collections" ? "collections" : "prompts";
     const saved = useSaved();
+    const savedCollections = useSavedCollections();
+    const [deleted, setDeleted] = useState(() => new Set()); // collections deleted from here
+
+    // the tab lives in the URL (?tab=collections), so links and Back work
+    const setTab = (key) => router.replace(key === "collections" ? `${pathname}?tab=collections` : pathname, { scroll: false });
 
     return (
-        <section className="w-full">
-            <h1 className="head_text text-left">
-                <span className="orange_gradient">Saved</span> <span className="blue_gradient">Prompts</span>
-            </h1>
-            <p className="desc text-left">
-                Prompts you bookmarked, newest first. Only you can see this list.
-            </p>
+        <>
+            <div className="mt-8">
+                <ListSwitch label="Saved lists" options={TABS} value={tab} onChange={setTab} />
+            </div>
 
-            {status === "loading" ? (
-                <div className="mt-20 flex justify-center">
-                    <div className="h-12 w-12 animate-spin rounded-full border-4 border-gray-300 border-r-transparent" role="status">
-                        <span className="sr-only">Loading…</span>
-                    </div>
-                </div>
-            ) : status === "unauthenticated" ? (
-                <EmptyState
-                    title="Sign in to see your saved prompts"
-                    text="Bookmark prompts you want to come back to and find them here any time."
-                    action={
-                        <button type="button" onClick={() => signIn("google")} className="black_btn cursor-pointer">
-                            Sign in with Google
-                        </button>
-                    }
-                />
-            ) : (
+            {tab === "prompts" ? (
                 <CollectedPrompts
+                    key="prompts"
                     endpoint="/api/saved"
                     tagsEndpoint="/api/saved/tags"
                     // removing the bookmark on a card here removes the card
@@ -75,6 +75,69 @@ const SavedPage = () => {
                         )
                     }
                 />
+            ) : (
+                <CollectedPrompts
+                    key="collections"
+                    noun="collections"
+                    endpoint="/api/collections/saved"
+                    tagsEndpoint="/api/collections/saved/tags"
+                    keep={(c) => !deleted.has(c._id) && (!savedCollections.loaded || savedCollections.has(c._id))}
+                    renderItems={(items) => (
+                        <CollectionGrid
+                            collections={items}
+                            onDeleted={(id) => setDeleted((prev) => new Set(prev).add(id))}
+                        />
+                    )}
+                    empty={(tag) =>
+                        tag ? (
+                            <EmptyState title="Nothing here" text={`No saved collections tagged ${formatTag(tag)}.`} />
+                        ) : (
+                            <EmptyState
+                                title="No saved collections yet"
+                                text="Tap the bookmark on any collection to keep the whole deck here."
+                                action={<Link href="/" className="black_btn">Browse collections</Link>}
+                            />
+                        )
+                    }
+                />
+            )}
+        </>
+    );
+};
+
+const SavedPage = () => {
+    const { status } = useSession();
+
+    return (
+        <section className="w-full">
+            <h1 className="head_text text-left">
+                <span className="orange_gradient">Saved</span>
+            </h1>
+            <p className="desc text-left">
+                Prompts and collections you bookmarked, newest first. Only you can see this list.
+            </p>
+
+            {status === "loading" ? (
+                <div className="mt-20 flex justify-center">
+                    <div className="h-12 w-12 animate-spin rounded-full border-4 border-gray-300 border-r-transparent" role="status">
+                        <span className="sr-only">Loading…</span>
+                    </div>
+                </div>
+            ) : status === "unauthenticated" ? (
+                <EmptyState
+                    title="Sign in to see your saved prompts"
+                    text="Bookmark prompts and collections you want to come back to and find them here any time."
+                    action={
+                        <button type="button" onClick={() => signIn("google")} className="black_btn cursor-pointer">
+                            Sign in with Google
+                        </button>
+                    }
+                />
+            ) : (
+                // useSearchParams needs a Suspense boundary on a statically rendered page
+                <Suspense>
+                    <SavedLists />
+                </Suspense>
             )}
         </section>
     );

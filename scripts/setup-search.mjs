@@ -7,14 +7,20 @@
 //    and backfills the normalized `tagKeys` used for tag suggestions.
 //    Recounts `starCount` from the stars collection (feed ranking) and moves
 //    the old `favorites` collection into `savedprompts`.
-// 3. Creates or updates the Atlas Search index "prompts_search".
+// 3. Creates or updates the Atlas Search indexes "prompts_search" (prompts) and
+//    "collections_search" (collections). The home feed searches both.
 //    Some free/shared tiers (M0/M2/M5) don't allow creating search indexes from code;
 //    the script then prints the JSON to paste into the Atlas UI.
 //
 // Reads DB_CONNECTION_STRING from .env.local (via `node --env-file`).
 
 import mongoose from "mongoose";
-import { SEARCH_INDEX_NAME, SEARCH_INDEX_DEFINITION } from "../src/utils/search.js";
+import {
+    SEARCH_INDEX_NAME,
+    SEARCH_INDEX_DEFINITION,
+    COLLECTION_SEARCH_INDEX_NAME,
+    COLLECTION_SEARCH_INDEX_DEFINITION,
+} from "../src/utils/search.js";
 import { parseTagKeys } from "../src/utils/tags.js";
 
 const uri = process.env.DB_CONNECTION_STRING;
@@ -127,23 +133,51 @@ for (const name of ["stars", "savedprompts"]) {
     await collection.createIndex({ prompt: 1 });
 }
 
-// 3. Atlas Search index
-try {
-    const existing = await prompts.listSearchIndexes(SEARCH_INDEX_NAME).toArray();
-    if (existing.length) {
-        await prompts.updateSearchIndex(SEARCH_INDEX_NAME, SEARCH_INDEX_DEFINITION);
-        console.log(`Updated Atlas Search index "${SEARCH_INDEX_NAME}". Atlas rebuilds it in the background.`);
-    } else {
-        await prompts.createSearchIndex({ name: SEARCH_INDEX_NAME, definition: SEARCH_INDEX_DEFINITION });
-        console.log(`Created Atlas Search index "${SEARCH_INDEX_NAME}". It takes a minute or two to build.`);
-    }
-} catch (error) {
-    console.warn(`\nCould not manage the search index from code (${error.message}).`);
-    console.warn("Create it in the Atlas UI instead:");
-    console.warn("  Atlas > your cluster > Search & Vector Search > Create Search Index > JSON Editor");
-    console.warn(`  Database: prompthub   Collection: prompts   Index name: ${SEARCH_INDEX_NAME}`);
-    console.warn("  Definition:\n");
-    console.warn(JSON.stringify(SEARCH_INDEX_DEFINITION, null, 2));
+// Collections (flashcard decks): starCount recounted from collectionstars (also fills it
+// in on collections created before stars existed), plus the indexes the API uses
+const deckCollection = db.collection("collections");
+const deckStars = new Map(
+    (await db.collection("collectionstars").aggregate([{ $group: { _id: "$collection", count: { $sum: 1 } } }]).toArray())
+        .map((s) => [String(s._id), s.count])
+);
+const deckOps = [];
+for await (const doc of deckCollection.find({}, { projection: { starCount: 1 } })) {
+    const count = deckStars.get(String(doc._id)) ?? 0;
+    if (doc.starCount !== count) deckOps.push({ updateOne: { filter: { _id: doc._id }, update: { $set: { starCount: count } } } });
 }
+if (deckOps.length) await deckCollection.bulkWrite(deckOps, { ordered: false });
+console.log(`starCount set on ${deckOps.length} collection(s).`);
+await deckCollection.createIndex({ creator: 1, _id: -1 });
+await deckCollection.createIndex({ starCount: -1, _id: -1 });
+await deckCollection.createIndex({ tagKeys: 1 });
+for (const name of ["collectionstars", "savedcollections"]) {
+    const collection = db.collection(name);
+    await collection.createIndex({ user: 1, collection: 1 }, { unique: true });
+    await collection.createIndex({ user: 1, _id: -1 });
+    await collection.createIndex({ collection: 1 });
+}
+
+// 3. Atlas Search indexes
+const ensureSearchIndex = async (collection, name, definition) => {
+    try {
+        const existing = await collection.listSearchIndexes(name).toArray();
+        if (existing.length) {
+            await collection.updateSearchIndex(name, definition);
+            console.log(`Updated Atlas Search index "${name}". Atlas rebuilds it in the background.`);
+        } else {
+            await collection.createSearchIndex({ name, definition });
+            console.log(`Created Atlas Search index "${name}". It takes a minute or two to build.`);
+        }
+    } catch (error) {
+        console.warn(`\nCould not manage the search index "${name}" from code (${error.message}).`);
+        console.warn("Create it in the Atlas UI instead:");
+        console.warn("  Atlas > your cluster > Search & Vector Search > Create Search Index > JSON Editor");
+        console.warn(`  Database: prompthub   Collection: ${collection.collectionName}   Index name: ${name}`);
+        console.warn("  Definition:\n");
+        console.warn(JSON.stringify(definition, null, 2));
+    }
+};
+await ensureSearchIndex(prompts, SEARCH_INDEX_NAME, SEARCH_INDEX_DEFINITION);
+await ensureSearchIndex(deckCollection, COLLECTION_SEARCH_INDEX_NAME, COLLECTION_SEARCH_INDEX_DEFINITION);
 
 await mongoose.disconnect();

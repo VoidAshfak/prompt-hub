@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { signIn } from "next-auth/react"
 import { AnimatePresence, motion } from "motion/react"
-import { useStars } from "@/components/CollectionsProvider"
+import { useCollectionStars, useStars } from "@/components/CollectionsProvider"
 import { useToast } from "@/components/ToastProvider"
 
 const SPARKS = Array.from({ length: 5 }, (_, i) => {
@@ -27,10 +27,15 @@ export const StarIcon = ({ filled, className }) => (
 
 const formatCount = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
 
-// Star toggle with the prompt's star count. Stars rank prompts higher in the feed and
-// search, and starred prompts show on the user's profile. Signed-out users get a sign-in toast.
-const StarButton = ({ promptId, starCount = 0 }) => {
-    const stars = useStars();
+// Star toggle with the item's star count. Stars rank prompts (feed, search) and
+// collections (home shelf) higher, and starred items show on the user's profile.
+// Signed-out users get a sign-in toast.
+// `target`: "prompt" (promptId) or "collection" (promptId is then the collection's id).
+const StarButton = ({ promptId, starCount = 0, target = "prompt" }) => {
+    // both hooks always run (rules of hooks); the target picks the store
+    const promptStars = useStars();
+    const collectionStars = useCollectionStars();
+    const stars = target === "collection" ? collectionStars : promptStars;
     const { toast } = useToast();
     const starred = stars.has(promptId);
     const count = stars.count(promptId, starCount);
@@ -75,8 +80,8 @@ const StarButton = ({ promptId, starCount = 0 }) => {
             toast({
                 id: "sign-in",
                 variant: "info",
-                title: "Sign in to star prompts",
-                description: "Stars help great prompts rank higher.",
+                title: `Sign in to star ${target}s`,
+                description: `Stars help great ${target}s rank higher.`,
                 action: { label: "Sign in", onClick: () => signIn("google") },
             });
             return;
@@ -89,8 +94,8 @@ const StarButton = ({ promptId, starCount = 0 }) => {
     };
 
     const label = !stars.signedIn
-        ? `Sign in to star this prompt (${count} stars)`
-        : `${starred ? "Unstar" : "Star"} this prompt (${count} ${count === 1 ? "star" : "stars"})`;
+        ? `Sign in to star this ${target} (${count} stars)`
+        : `${starred ? "Unstar" : "Star"} this ${target} (${count} ${count === 1 ? "star" : "stars"})`;
 
     return (
         <motion.button

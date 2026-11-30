@@ -3,23 +3,10 @@ import Prompt from "@/models/prompt.model";
 import { connectToDB } from "@/utils/db";
 import { buildSearchStage, buildFallbackFilter, normalizeQuery } from "@/utils/search";
 import { PUBLIC_FILTER } from "@/utils/visibility";
+import { withCreator } from "@/utils/creator";
 
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 50;
-
-// Join the creator inside the same query (one DB round trip instead of populate()'s two).
-const withCreator = [
-    {
-        $lookup: {
-            from: "users",
-            localField: "creator",
-            foreignField: "_id",
-            as: "creator",
-            pipeline: [{ $project: { username: 1, email: 1, image: 1 } }],
-        },
-    },
-    { $unwind: { path: "$creator", preserveNullAndEmptyArrays: true } },
-];
 
 // GET /api/prompt?q=<search>&cursor=<from previous page>&limit=<n>
 // -> { items: Prompt[], nextCursor: string | null }
