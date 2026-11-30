@@ -109,6 +109,13 @@ scripts/setup-search.mjs       run via `npm run search:setup`
 - Fixed overlays must be portaled: `app/template.jsx` transforms each page, which would make `position: fixed` relative to it.
 - Viewer performance (measured, keep these): flip state lives in `Deck`, not the `layoutId` panel (re-rendering a layout node makes Motion re-measure the page); swipe uses pointer events on a motion value, not Motion `drag` (it re-measures layout + scroll on every new front card); the blur is never under moving content (tint only during the morph, then 4 blurred strips around the panel, cards clipped 3px inside it). A full-screen `backdrop-filter` is recomputed on every animation frame and dropped flips to ~45 fps on an iGPU.
 
+## Onboarding
+
+- First visit to the home page: `components/onboarding/Onboarding.jsx` (mounted in `app/page.jsx`, portaled to `body`) shows `WelcomeModal` (the welcome video + feature summary), then `CoachTour` (spotlight + tooltip coach marks). Closing the modal any way starts the tour; "Skip the tour" ends it.
+- Stage `"welcome" | "tour" | "done"` is per browser in localStorage `prompthub:onboarding` (`src/utils/onboarding.js`, read with `useSyncExternalStore`; `restartOnboarding()` replays it). Reset by hand: delete that key.
+- Tour steps point at `data-tour="..."` attributes (`search`, `prompt-card`, `star`, `save`, `collection`, `create`, `saved`, `sign-in`). Steps whose element is missing are skipped (signed-out users skip create/saved; signed-in skip sign-in). If you rename or move those elements, keep the attributes.
+- The video is a Remotion project in `video/` (own `package.json`, ignored by the root ESLint). Edit scenes in `video/src/scenes`, preview with `cd video && npm run dev`, re-render with `cd video && npm run render` (writes `public/tour/welcome.mp4` + `welcome-poster.jpg`). Remotion needs a company license for teams over 3 people.
+
 ## Navbar
 
 - Creating starts from the "+" button (`CreateMenu.jsx`, desktop and mobile): a menu with "Single prompt" (`/create-prompt`) and "Collection" (`/create-collection`). Arrow keys, Escape, outside click and navigation close it.

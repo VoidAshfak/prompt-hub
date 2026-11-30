@@ -1,5 +1,6 @@
 import * as motion from "motion/react-client"
 import Feed from "@/components/Feed"
+import Onboarding from "@/components/onboarding/Onboarding"
 
 const container = {
     hidden: {},
@@ -29,6 +30,7 @@ export default function Home() {
             </motion.p>
 
             <Feed/>
+            <Onboarding />
 
         </motion.section>
     )

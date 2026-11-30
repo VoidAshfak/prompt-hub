@@ -77,6 +77,7 @@ const CollectionStack = memo(function CollectionStack({ collection, index = 0, o
     return (
         <motion.div
             className={`group relative w-full pb-5 ${peek ? "peek_card" : "peek_reveal"}`}
+            data-tour={peek ? undefined : "collection"}
             inert={peek || undefined}
             aria-hidden={peek || undefined}
             initial={{ opacity: 0, y: 24 }}

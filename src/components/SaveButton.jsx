@@ -79,6 +79,7 @@ const SaveButton = ({ promptId, target = "prompt", className = "copy_btn relativ
     return (
         <motion.button
             type="button"
+            data-tour="save"
             onClick={handleClick}
             aria-label={label}
             aria-pressed={saved.signedIn ? isSaved : undefined}

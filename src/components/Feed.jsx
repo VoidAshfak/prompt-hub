@@ -233,6 +233,7 @@ const Feed = () => {
             >
             <motion.form
                 role='search'
+                data-tour='search'
                 className='relative w-full flex-center'
                 onSubmit={(e) => e.preventDefault()}
                 initial={{ opacity: 0, y: 16 }}

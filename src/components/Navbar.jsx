@@ -60,6 +60,7 @@ const Nav = () => {
             <button
                 type='button'
                 key={provider.name}
+                data-tour='sign-in'
                 onClick={() => signIn(provider.id)}
                 className='black_btn cursor-pointer'
             >
@@ -94,6 +95,7 @@ const Nav = () => {
 
                         <Link
                             href='/saved'
+                            data-tour='saved'
                             aria-label='Saved'
                             title='Saved'
                             className={`flex h-[34px] w-[34px] items-center justify-center rounded-full border transition-colors ${pathname === "/saved" ? "border-orange-300 bg-orange-50 text-orange-500" : "border-gray-300 text-gray-600 hover:border-orange-300 hover:text-orange-500"}`}

@@ -68,6 +68,7 @@ const CreateMenu = () => {
             <motion.button
                 ref={buttonRef}
                 type="button"
+                data-tour="create"
                 onClick={() => setOpenPath(open ? null : pathname)}
                 aria-label="Create"
                 title="Create"

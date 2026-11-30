@@ -100,6 +100,7 @@ const StarButton = ({ promptId, starCount = 0, target = "prompt" }) => {
     return (
         <motion.button
             type="button"
+            data-tour="star"
             onClick={handleClick}
             aria-label={label}
             aria-pressed={stars.signedIn ? starred : undefined}
